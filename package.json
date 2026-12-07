@@ -4,6 +4,14 @@
   "private": true,
   "description": "Live Runtime X-Ray for Node.js & TypeScript",
   "license": "MIT",
+  "homepage": "https://github.com/mido200912/Nerve#readme",
+  "bugs": {
+    "url": "https://github.com/mido200912/Nerve/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mido200912/Nerve.git"
+  },
   "workspaces": [
     "packages/shared",
     "packages/core",
@@ -20,9 +28,11 @@
     "test": "npm run test --workspaces --if-present",
     "demo": "node scripts/ensure-built.mjs && node packages/cli/dist/index.js demo",
     "dev": "npm run build -w @nerve-xray/shared && npm run build -w nerve-xray && concurrently -k -n shared,core,demo,ui -c gray,white,green,cyan \"npm run dev -w @nerve-xray/shared\" \"npm run dev -w nerve-xray\" \"npm run dev -w nerve-demo-app\" \"npm run dev -w @nerve-xray/ui\"",
-    "doctor": "node packages/cli/dist/index.js doctor",
+    "doctor": "node packages/core/dist/bin.js doctor",
     "smoke": "node scripts/smoke.mjs",
-    "clean": "node scripts/clean.mjs"
+    "clean": "node scripts/clean.mjs",
+    "release:dry": "node -e \"require('node:child_process').execSync('npm publish --dry-run',{cwd:'packages/core',stdio:'inherit'})\"",
+    "release": "node -e \"require('node:child_process').execSync('npm publish',{cwd:'packages/core',stdio:'inherit'})\""
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

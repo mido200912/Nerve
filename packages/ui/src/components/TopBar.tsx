@@ -1,11 +1,26 @@
-import { Activity, Code2, Cpu, Flame, Pause, Play, Sparkles, Trash2 } from 'lucide-react';
+import { useRef, type ChangeEvent } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Code2,
+  Cpu,
+  Download,
+  Flame,
+  Pause,
+  Play,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type { Trace } from '@nerve-xray/shared';
 import { useTraceStore } from '../store/useTraceStore';
 import { EDITORS, type EditorId } from '../utils/ideLink';
 import { Logo } from './Logo';
 
 export function TopBar() {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const connection = useTraceStore((s) => s.connection);
-  const traceCount = useTraceStore((s) => s.traces.length);
+  const traces = useTraceStore((s) => s.traces);
   const demoMode = useTraceStore((s) => s.demoEndpoints.length > 0);
   const runtimeHealth = useTraceStore((s) => s.runtimeHealth);
   const view = useTraceStore((s) => s.view);
@@ -16,9 +31,12 @@ export function TopBar() {
   const setView = useTraceStore((s) => s.setView);
   const togglePaused = useTraceStore((s) => s.togglePaused);
   const clearTraces = useTraceStore((s) => s.clearTraces);
+  const importTraces = useTraceStore((s) => s.importTraces);
   const setEditor = useTraceStore((s) => s.setEditor);
   const setCustomEditorCommand = useTraceStore((s) => s.setCustomEditorCommand);
   const setConnectModalOpen = useTraceStore((s) => s.setConnectModalOpen);
+
+  const traceCount = traces.length;
 
   const statusConfig =
     connection === 'open'
@@ -33,6 +51,37 @@ export function TopBar() {
       : runtimeHealth.eventLoopLagMs >= 50
         ? 'text-amber-300 border-amber-500/40 bg-amber-500/10'
         : 'text-zinc-300 border-line bg-zinc-900/70';
+
+  const handleExport = () => {
+    if (traces.length === 0) return;
+    const blob = new Blob([JSON.stringify(traces, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nerve-traces-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const list = Array.isArray(parsed)
+        ? (parsed as Trace[])
+        : parsed && typeof parsed === 'object'
+          ? [parsed as Trace]
+          : [];
+      importTraces(list);
+    } catch {
+      // Ignore malformed trace JSON files.
+    }
+  };
 
   return (
     <header className="h-12 shrink-0 border-b border-line bg-charcoal/95 px-4 flex items-center justify-between gap-3 select-none overflow-x-auto">
@@ -98,9 +147,21 @@ export function TopBar() {
           <Flame className="w-3.5 h-3.5" strokeWidth={1.5} />
           Waterfall Timeline
         </button>
+        <button
+          type="button"
+          onClick={() => setView('stats')}
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-all duration-150 active:scale-[0.97] ${
+            view === 'stats'
+              ? 'bg-zinc-800 text-zinc-50 shadow-sm'
+              : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Route Stats
+        </button>
       </div>
 
-      {/* Right: Connect AI/MCP + Pause/Clear + IDE Selector */}
+      {/* Right: Connect AI/MCP + Export/Import + Pause/Clear + IDE Selector */}
       <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
@@ -114,6 +175,31 @@ export function TopBar() {
           />
           <Sparkles className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
           <span>Connect AI / MCP</span>
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => void handleImportChange(e)}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Import traces JSON"
+          className="p-1.5 rounded-lg border border-line bg-zinc-900/70 text-zinc-400 hover:text-zinc-50 hover:border-zinc-700 transition-all duration-150 active:scale-[0.97]"
+        >
+          <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          onClick={handleExport}
+          disabled={traceCount === 0}
+          title="Export traces JSON"
+          className="p-1.5 rounded-lg border border-line bg-zinc-900/70 text-zinc-400 hover:text-zinc-50 hover:border-zinc-700 transition-all duration-150 active:scale-[0.97] disabled:opacity-40"
+        >
+          <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
         </button>
 
         <button

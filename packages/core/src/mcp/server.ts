@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Trace } from '@nerve-xray/shared';
 import { replayTrace } from '../replay';
 import { normalizeFilePath } from '../stack';
+import { computeRouteStats, type RouteStatsSort } from '../stats';
 import type { TraceStore } from '../store';
 import { NERVE_VERSION } from '../version';
 
@@ -116,6 +117,21 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['traceId'],
+    },
+  },
+  {
+    name: 'nerve_get_route_stats',
+    description:
+      'Aggregate live per-endpoint performance metrics across buffered traces (count, p50, p95, max latency, error rate, avg DB queries, and top anomalies).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sortBy: {
+          type: 'string',
+          enum: ['p95', 'errors', 'anomalies', 'count'],
+          description: 'Metric to sort endpoints by (default "p95").',
+        },
+      },
     },
   },
 ];
@@ -380,6 +396,20 @@ async function executeTool(
           true,
         );
       }
+    }
+
+    case 'nerve_get_route_stats': {
+      const sortBy: RouteStatsSort =
+        rawArgs.sortBy === 'errors' ||
+        rawArgs.sortBy === 'anomalies' ||
+        rawArgs.sortBy === 'count'
+          ? rawArgs.sortBy
+          : 'p95';
+      const stats = computeRouteStats(ctx.store.list(), sortBy);
+      return toolResult({
+        totalBufferedTraces: ctx.store.size,
+        endpoints: stats,
+      });
     }
 
     default:

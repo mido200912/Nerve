@@ -24,6 +24,7 @@ import { computeTraceDiff, replayTrace } from './replay';
 import { startNerve, stopNerve } from './runtime';
 import { getUiDir } from './server';
 import { ignoreSourceFile } from './stack';
+import { computeRouteStats } from './stats';
 import { TraceStore } from './store';
 import { NERVE_VERSION } from './version';
 
@@ -56,6 +57,7 @@ export {
   stopNerve,
   getUiDir,
   computeTraceDiff,
+  computeRouteStats,
   replayTrace,
   openInEditor,
   buildFallbackUri,
@@ -70,4 +72,5 @@ export {
 
 export type { NerveRequest, NerveResponse, NerveNext } from './adapters/express';
 export type { NerveServerHandle, StartNerveServerOptions } from './server';
+export type { RouteStat, RouteStatsSort } from './stats';
 export type * from '@nerve-xray/shared';

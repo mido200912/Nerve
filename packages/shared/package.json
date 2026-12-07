@@ -3,6 +3,12 @@
   "version": "2.0.0",
   "description": "Shared TypeScript contracts for Nerve (nerve-xray)",
   "license": "MIT",
+  "homepage": "https://github.com/mido200912/Nerve#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mido200912/Nerve.git",
+    "directory": "packages/shared"
+  },
   "keywords": [
     "nerve-xray",
     "tracing",

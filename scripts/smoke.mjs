@@ -240,8 +240,8 @@ async function main() {
     const mcpInfoRes = await fetch(`http://127.0.0.1:${NERVE_PORT}/mcp/info`);
     const mcpInfo = await mcpInfoRes.json();
     allPassed &&= assert(
-      mcpInfoRes.ok && mcpInfo.ok && mcpInfo.tools?.length === 5,
-      'GET /mcp/info lists 5 MCP tools and client configs',
+      mcpInfoRes.ok && mcpInfo.ok && mcpInfo.tools?.length === 6,
+      'GET /mcp/info lists 6 MCP tools and client configs',
       JSON.stringify(mcpInfo),
     );
 
@@ -273,15 +273,22 @@ async function main() {
       method: 'tools/call',
       params: { name: 'nerve_replay_and_verify', arguments: { traceId: fast.id } },
     });
+    const mcpStatsCall = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'nerve_get_route_stats', arguments: { sortBy: 'p95' } },
+    });
 
     allPassed &&= assert(
       mcpInit?.result?.protocolVersion === '2024-11-05' &&
-        mcpList?.result?.tools?.length === 5 &&
+        mcpList?.result?.tools?.length === 6 &&
         !mcpTracesCall?.result?.isError &&
         !mcpAnomCall?.result?.isError &&
-        !mcpReplayCall?.result?.isError,
-      'POST /mcp handles initialize, tools/list, and tools/call (traces, anomalies, replay)',
-      JSON.stringify({ mcpInit, mcpList, mcpReplayCall }),
+        !mcpReplayCall?.result?.isError &&
+        !mcpStatsCall?.result?.isError,
+      'POST /mcp handles initialize, tools/list (6 tools), and tools/call (traces, anomalies, replay, stats)',
+      JSON.stringify({ mcpInit, mcpList, mcpReplayCall, mcpStatsCall }),
     );
 
     const uiHtml = await (await fetch(`http://127.0.0.1:${NERVE_PORT}/`)).text();

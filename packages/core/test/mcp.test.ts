@@ -109,10 +109,11 @@ describe('MCP server', () => {
       'nerve_inspect_trace',
       'nerve_read_span_source',
       'nerve_replay_and_verify',
+      'nerve_get_route_stats',
     ]);
   });
 
-  it('executes trace listing, anomaly lookup, inspection, and safe source reads', async () => {
+  it('executes trace listing, anomaly lookup, inspection, route stats, and safe source reads', async () => {
     const ctx = seedStore();
 
     const listCall = await handleMcpRequest(
@@ -184,5 +185,19 @@ describe('MCP server', () => {
       ctx,
     );
     expect((escapeCall?.result as { isError?: boolean }).isError).toBe(true);
+
+    const statsCall = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: { name: 'nerve_get_route_stats', arguments: { sortBy: 'p95' } },
+      },
+      ctx,
+    );
+    const statsText = (statsCall?.result as { content: Array<{ text: string }> }).content[0]!.text;
+    const statsData = JSON.parse(statsText) as { endpoints: Array<{ route: string; p95Ms: number }> };
+    expect(statsData.endpoints[0]?.route).toBe('/api/orders');
+    expect(statsData.endpoints[0]?.p95Ms).toBe(420);
   });
 });

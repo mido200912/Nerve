@@ -15,8 +15,17 @@
     "n-plus-one",
     "performance"
   ],
+  "homepage": "https://github.com/mido200912/Nerve#readme",
+  "bugs": {
+    "url": "https://github.com/mido200912/Nerve/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mido200912/Nerve.git",
+    "directory": "packages/core"
+  },
   "bin": {
-    "nerve-xray": "./dist/bin.js"
+    "nerve-xray": "dist/bin.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -47,10 +56,10 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@nerve-xray/shared": "^2.0.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@nerve-xray/shared": "^2.0.0",
     "@types/express": "^5.0.6",
     "@types/ws": "^8.18.2",
     "express": "^5.3.0",

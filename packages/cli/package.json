@@ -3,11 +3,17 @@
   "version": "2.0.0",
   "description": "CLI wrapper for Nerve (nerve-xray)",
   "license": "MIT",
+  "homepage": "https://github.com/mido200912/Nerve#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mido200912/Nerve.git",
+    "directory": "packages/cli"
+  },
   "publishConfig": {
     "access": "public"
   },
   "bin": {
-    "nerve-xray": "./dist/index.js"
+    "nerve-xray": "dist/index.js"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

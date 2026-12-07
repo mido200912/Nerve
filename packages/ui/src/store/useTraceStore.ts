@@ -85,7 +85,7 @@ export interface TraceState {
   live: Record<string, LiveTrace>;
   selectedTraceId: string | null;
   selection: InspectorSelection;
-  view: 'circuit' | 'waterfall';
+  view: 'circuit' | 'waterfall' | 'stats';
   paused: boolean;
   pending: Trace[];
   followLatest: boolean;
@@ -108,7 +108,7 @@ export interface TraceState {
   handleMessage: (msg: WSMessage) => void;
   selectTrace: (traceId: string | null) => void;
   setSelection: (selection: InspectorSelection) => void;
-  setView: (view: 'circuit' | 'waterfall') => void;
+  setView: (view: 'circuit' | 'waterfall' | 'stats') => void;
   togglePaused: () => void;
   setFollowLatest: (follow: boolean) => void;
   setAnomaliesOnly: (only: boolean) => void;
@@ -119,6 +119,7 @@ export interface TraceState {
   setConnectModalOpen: (open: boolean) => void;
   clearReplayDiff: () => void;
   replayTrace: (traceId: string) => Promise<void>;
+  importTraces: (incoming: Trace[]) => number;
   toggleGroupNPlusOne: () => void;
   triggerReplay: () => void;
   clearTraces: () => Promise<void>;
@@ -332,6 +333,35 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   },
   setConnectModalOpen: (connectModalOpen) => set({ connectModalOpen }),
   clearReplayDiff: () => set({ replayDiff: null, replayError: null }),
+
+  importTraces: (incoming) => {
+    const valid = incoming.filter(
+      (t): t is Trace =>
+        Boolean(t) &&
+        typeof t.id === 'string' &&
+        typeof t.method === 'string' &&
+        typeof t.route === 'string' &&
+        Array.isArray(t.spans),
+    );
+    if (valid.length === 0) return 0;
+
+    set((state) => {
+      const validIds = new Set(valid.map((t) => t.id));
+      const merged = [
+        ...valid,
+        ...state.traces.filter((t) => !validIds.has(t.id)),
+      ].slice(0, MAX_TRACES);
+
+      return {
+        traces: merged,
+        selectedTraceId: valid[0]!.id,
+        selection: null,
+        followLatest: false,
+        replayToken: state.replayToken + 1,
+      };
+    });
+    return valid.length;
+  },
 
   replayTrace: async (traceId) => {
     const state = get();

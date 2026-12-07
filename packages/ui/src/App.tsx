@@ -6,6 +6,7 @@ import { ConnectAIModal } from './components/ConnectAIModal';
 import { DemoControlBar } from './components/DemoControlBar';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { ReplayDiffBanner } from './components/ReplayDiffBanner';
+import { RouteStatsView } from './components/RouteStatsView';
 import { TopBar } from './components/TopBar';
 import { TraceFeed } from './components/TraceFeed';
 import { WaterfallView } from './components/WaterfallView';
@@ -106,8 +107,10 @@ export function App() {
           <div className="flex-1 relative min-h-0 overflow-hidden">
             {view === 'circuit' ? (
               <CircuitGraph trace={activeTrace} isLive={isLive} />
-            ) : (
+            ) : view === 'waterfall' ? (
               <WaterfallView trace={activeTrace} />
+            ) : (
+              <RouteStatsView />
             )}
 
             <InspectorDrawer trace={activeTrace} />
