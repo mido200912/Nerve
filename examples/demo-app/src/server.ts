@@ -20,9 +20,14 @@ app.use(
     port: NERVE_PORT,
     demoMode: true,
     autoOpen: process.env.NERVE_OPEN === '1',
-    demoEndpoints: ['fast', 'n-plus-one', 'waterfall', 'slow-external', 'crash'].map(
-      (p) => `http://localhost:${PORT}/api/${p}`,
-    ),
+    demoEndpoints: [
+      'fast',
+      'n-plus-one',
+      'waterfall',
+      'slow-external',
+      'crash',
+      'cpu-block',
+    ].map((p) => `http://localhost:${PORT}/api/${p}`),
   }),
 );
 
@@ -147,6 +152,24 @@ app.get('/api/crash', async (_req, res) => {
   res.json({ total });
 });
 
+app.get('/api/cpu-block', (_req, res) => {
+  // Intentional synchronous CPU-blocking loop (~180ms) for Event-Loop Block detection.
+  const digest = nerve.span('sync.computeReport', () => {
+    const deadline = Date.now() + 180;
+    let checksum = 0;
+    let iterations = 0;
+    while (Date.now() < deadline) {
+      for (let i = 1; i <= 5000; i += 1) {
+        checksum = (checksum * 31 + i) % 1_000_000_007;
+      }
+      iterations += 5000;
+    }
+    return { checksum, iterations };
+  }) as { checksum: number; iterations: number };
+
+  res.json({ blockedMs: 180, ...digest });
+});
+
 app.get('/', (_req, res) => {
   res.json({
     name: 'nerve-demo-app',
@@ -157,6 +180,7 @@ app.get('/', (_req, res) => {
       `http://localhost:${PORT}/api/waterfall`,
       `http://localhost:${PORT}/api/slow-external`,
       `http://localhost:${PORT}/api/crash`,
+      `http://localhost:${PORT}/api/cpu-block`,
     ],
   });
 });

@@ -4,7 +4,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { getUiDir, NERVE_VERSION } from 'nerve-xray';
+import { runMcpBridge } from './mcp-bridge';
 
 function printHelp(): void {
   console.log(
@@ -12,10 +14,12 @@ function printHelp(): void {
       `nerve-xray v${NERVE_VERSION}`,
       '',
       'Usage:',
-      '  nerve-xray demo [--port <n>] [--open]   Start the interactive demo app & dashboard',
-      '  nerve-xray doctor [--port <n>]          Verify Node, AsyncLocalStorage, UI bundle, and ports',
-      '  nerve-xray --version                    Print CLI version',
-      '  nerve-xray help                         Show this help message',
+      '  nerve-xray run [--port <n>] [--open] -- <cmd> [args...]   Zero-code X-Ray preload runner',
+      '  nerve-xray mcp [--port <n>]                               Start stdio MCP bridge for AI agents',
+      '  nerve-xray demo [--port <n>] [--open]                     Start the interactive demo app & dashboard',
+      '  nerve-xray doctor [--port <n>]                            Verify Node, ALS, UI bundle, and ports',
+      '  nerve-xray --version                                      Print CLI version',
+      '  nerve-xray help                                           Show this help message',
     ].join('\n'),
   );
 }
@@ -35,6 +39,129 @@ function parseFlags(args: string[]): { port?: string; open: boolean } {
     }
   }
   return { port, open };
+}
+
+function resolvePreloadPath(): string {
+  const pkgJson = require.resolve('nerve-xray/package.json', {
+    paths: [process.cwd(), __dirname],
+  });
+  const mjsPath = path.join(path.dirname(pkgJson), 'dist', 'preload.mjs');
+  if (fs.existsSync(mjsPath)) {
+    return mjsPath;
+  }
+  const cjsPath = path.join(path.dirname(pkgJson), 'dist', 'preload.cjs');
+  if (fs.existsSync(cjsPath)) {
+    return cjsPath;
+  }
+  throw new Error(`Preload bundle missing at ${mjsPath}. Run npm run build first.`);
+}
+
+function resolveSpawnTarget(
+  cmd: string,
+  cmdArgs: string[],
+): { bin: string; args: string[] } {
+  if (cmd === 'node') {
+    return { bin: process.execPath, args: cmdArgs };
+  }
+
+  if (process.platform === 'win32' && (cmd === 'npm' || cmd === 'npx')) {
+    const nodeDir = path.dirname(process.execPath);
+    const cliName = cmd === 'npm' ? 'npm-cli.js' : 'npx-cli.js';
+    const candidate = path.join(nodeDir, 'node_modules', 'npm', 'bin', cliName);
+    if (fs.existsSync(candidate)) {
+      return { bin: process.execPath, args: [candidate, ...cmdArgs] };
+    }
+  }
+
+  if (process.platform === 'win32' && !path.extname(cmd)) {
+    const localBin = path.join(process.cwd(), 'node_modules', '.bin', `${cmd}.exe`);
+    if (fs.existsSync(localBin)) {
+      return { bin: localBin, args: cmdArgs };
+    }
+  }
+
+  return { bin: cmd, args: cmdArgs };
+}
+
+function runZeroCode(rawArgs: string[]): void {
+  const sepIdx = rawArgs.indexOf('--');
+  let flagArgs: string[];
+  let cmdParts: string[];
+
+  if (sepIdx >= 0) {
+    flagArgs = rawArgs.slice(0, sepIdx);
+    cmdParts = rawArgs.slice(sepIdx + 1);
+  } else {
+    let splitAt = 0;
+    while (splitAt < rawArgs.length) {
+      const tok = rawArgs[splitAt]!;
+      if (tok === '--open') {
+        splitAt += 1;
+      } else if (tok === '--port') {
+        splitAt += 2;
+      } else if (tok.startsWith('--port=')) {
+        splitAt += 1;
+      } else {
+        break;
+      }
+    }
+    flagArgs = rawArgs.slice(0, splitAt);
+    cmdParts = rawArgs.slice(splitAt);
+  }
+
+  if (cmdParts.length === 0) {
+    console.error('Missing target command. Example: nerve-xray run -- node server.js');
+    process.exit(1);
+  }
+
+  const flags = parseFlags(flagArgs);
+  const port = Number(flags.port ?? process.env.NERVE_PORT ?? 4319);
+  const preloadPath = resolvePreloadPath();
+  const preloadUrl = pathToFileURL(preloadPath).href;
+
+  const existingNodeOpts = (process.env.NODE_OPTIONS ?? '').trim();
+  const importFlag = `--import=${preloadUrl}`;
+  const nextNodeOpts = existingNodeOpts
+    ? `${existingNodeOpts} ${importFlag}`
+    : importFlag;
+
+  console.log('');
+  console.log(`  NERVE  zero-code x-ray  v${NERVE_VERSION}`);
+  console.log(`  Dashboard   http://localhost:${port}`);
+  console.log(`  Command     ${cmdParts.join(' ')}`);
+  console.log('');
+
+  const [cmd, ...cmdArgs] = cmdParts;
+  const target = resolveSpawnTarget(cmd!, cmdArgs);
+
+  const child = spawn(target.bin, target.args, {
+    cwd: process.cwd(),
+    stdio: 'inherit',
+    shell: false,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: nextNodeOpts,
+      NERVE_PORT: String(port),
+      ...(flags.open ? { NERVE_OPEN: '1' } : {}),
+    },
+  });
+
+  child.on('error', (err) => {
+    console.error(`Failed to launch "${cmd}": ${err.message}`);
+    process.exit(1);
+  });
+
+  const forwardSignal = (sig: NodeJS.Signals) => {
+    if (!child.killed) {
+      child.kill(sig);
+    }
+  };
+  process.on('SIGINT', () => forwardSignal('SIGINT'));
+  process.on('SIGTERM', () => forwardSignal('SIGTERM'));
+
+  child.on('exit', (code) => {
+    process.exit(code ?? 0);
+  });
 }
 
 function runDemo(args: string[]): void {
@@ -130,7 +257,6 @@ async function runDoctor(args: string[]): Promise<void> {
 
   const rows: CheckRow[] = [];
 
-  // 1. Node version >= 18.18
   const [majStr, minStr] = process.versions.node.split('.');
   const maj = Number(majStr);
   const min = Number(minStr);
@@ -141,7 +267,6 @@ async function runDoctor(args: string[]): Promise<void> {
     detail: `v${process.versions.node}`,
   });
 
-  // 2. AsyncLocalStorage propagation
   const alsOk = await checkAlsPropagation();
   rows.push({
     name: 'AsyncLocalStorage',
@@ -149,7 +274,6 @@ async function runDoctor(args: string[]): Promise<void> {
     detail: alsOk ? 'await + setTimeout + Promise.all' : 'propagation failed',
   });
 
-  // 3. globalThis.fetch
   const fetchOk = typeof globalThis.fetch === 'function';
   rows.push({
     name: 'globalThis.fetch',
@@ -157,14 +281,12 @@ async function runDoctor(args: string[]): Promise<void> {
     detail: fetchOk ? 'available' : 'missing',
   });
 
-  // 4. nerve-xray resolvable
   rows.push({
     name: 'nerve-xray package',
     ok: Boolean(NERVE_VERSION),
     detail: `v${NERVE_VERSION}`,
   });
 
-  // 5. UI bundle
   const uiIndex = path.join(getUiDir(), 'index.html');
   const uiOk = fs.existsSync(uiIndex);
   rows.push({
@@ -173,7 +295,20 @@ async function runDoctor(args: string[]): Promise<void> {
     detail: uiOk ? uiIndex : `missing (${uiIndex})`,
   });
 
-  // 6. Port availability
+  let preloadOk = false;
+  let preloadDetail = 'missing';
+  try {
+    preloadDetail = resolvePreloadPath();
+    preloadOk = fs.existsSync(preloadDetail);
+  } catch {
+    preloadOk = false;
+  }
+  rows.push({
+    name: 'Preload hook',
+    ok: preloadOk,
+    detail: preloadDetail,
+  });
+
   const portFree = await checkPortFree(port);
   rows.push({
     name: `Port ${port}`,
@@ -181,7 +316,6 @@ async function runDoctor(args: string[]): Promise<void> {
     detail: portFree ? 'free on 127.0.0.1' : 'in use (will auto-increment)',
   });
 
-  // 7. ws package resolvable
   let wsOk = false;
   let wsDetail = 'not resolvable';
   try {
@@ -199,14 +333,12 @@ async function runDoctor(args: string[]): Promise<void> {
     detail: wsDetail,
   });
 
-  // 8. Platform
   rows.push({
     name: 'Platform',
     ok: true,
     detail: `${process.platform} (${process.arch})`,
   });
 
-  // 9. Stack capture
   const sampleStack = new Error().stack ?? '';
   const stackOk = sampleStack.includes('at ') && sampleStack.split('\n').length >= 2;
   rows.push({
@@ -245,6 +377,18 @@ async function main(): Promise<void> {
 
   if (cmd === '--version' || cmd === '-v') {
     console.log(NERVE_VERSION);
+    return;
+  }
+
+  if (cmd === 'run') {
+    runZeroCode(rest);
+    return;
+  }
+
+  if (cmd === 'mcp') {
+    const flags = parseFlags(rest);
+    const port = Number(flags.port ?? process.env.NERVE_PORT ?? 4319);
+    runMcpBridge(Number.isFinite(port) && port > 0 ? port : 4319);
     return;
   }
 

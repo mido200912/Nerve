@@ -15,6 +15,12 @@ export function anomalyTone(anomaly: Anomaly): 'warning' | 'critical' {
   if (anomaly.type === 'N_PLUS_ONE' || anomaly.type === 'UNHANDLED_ERROR') {
     return 'critical';
   }
+  if (
+    (anomaly.type === 'EVENT_LOOP_BLOCK' || anomaly.type === 'MEMORY_SPIKE') &&
+    anomaly.severity === 'critical'
+  ) {
+    return 'critical';
+  }
   return 'warning';
 }
 
@@ -42,6 +48,10 @@ export function anomalyBadge(anomaly: Anomaly, trace?: Pick<Trace, 'statusCode'>
       return 'SLOW';
     case 'DUPLICATE_FETCH':
       return `DUP \u00d7${anomaly.affectedSpanIds.length}`;
+    case 'EVENT_LOOP_BLOCK':
+      return 'LOOP LAG';
+    case 'MEMORY_SPIKE':
+      return 'MEM SPIKE';
     case 'UNHANDLED_ERROR': {
       const code = trace && trace.statusCode >= 500 ? trace.statusCode : 500;
       return `${code} ERR`;

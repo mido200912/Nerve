@@ -264,4 +264,36 @@ describe('analyzeTrace', () => {
     expect(err2).toHaveLength(1);
     expect(err2[0]?.affectedSpanIds).toEqual(['root']);
   });
+
+  it('detects EVENT_LOOP_BLOCK and MEMORY_SPIKE runtime anomalies', () => {
+    const spans = [
+      makeSpan({ id: 'root', parentId: null, kind: 'http-in', startTime: 0, endTime: 190, durationMs: 190 }),
+      makeSpan({ id: 'cpu', kind: 'function', name: 'sync.compute', startTime: 5, endTime: 185, durationMs: 180 }),
+    ];
+
+    const warnLoop = analyzeTrace({
+      id: 'rt1',
+      statusCode: 200,
+      durationMs: 70,
+      spans,
+      runtime: { eventLoopMaxLagMs: 65, heapDeltaMb: 5 },
+    });
+    const loopWarn = warnLoop.find((a) => a.type === 'EVENT_LOOP_BLOCK');
+    expect(loopWarn?.severity).toBe('warning');
+    expect(warnLoop.some((a) => a.type === 'MEMORY_SPIKE')).toBe(false);
+
+    const critBoth = analyzeTrace({
+      id: 'rt2',
+      statusCode: 200,
+      durationMs: 190,
+      spans,
+      runtime: { eventLoopMaxLagMs: 180, heapDeltaMb: 32.5 },
+    });
+    const loopCrit = critBoth.find((a) => a.type === 'EVENT_LOOP_BLOCK');
+    const memWarn = critBoth.find((a) => a.type === 'MEMORY_SPIKE');
+    expect(loopCrit?.severity).toBe('critical');
+    expect(loopCrit?.affectedSpanIds).toEqual(['cpu']);
+    expect(memWarn?.severity).toBe('warning');
+    expect(memWarn?.title).toContain('+32.5 MB');
+  });
 });

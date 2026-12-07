@@ -1,4 +1,4 @@
-# Nerve (`nerve-xray`)
+# Nerve (`nerve-xray`) v2.0
 
 [![npm version](https://img.shields.io/badge/npm-nerve--xray-09090B?style=flat-square&logo=npm)](https://www.npmjs.com/package/nerve-xray)
 [![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](./LICENSE)
@@ -6,7 +6,17 @@
 [![typescript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)](./tsconfig.base.json)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-27272A?style=flat-square)](#contributing)
 
-> **Live Runtime X-Ray for Node.js & TypeScript.** Watch your backend's nervous system fire in real time, catch N+1 queries and async waterfalls automatically, and jump straight to the offending line in your IDE.
+> **Live Runtime X-Ray & AI-Native Performance Instrument for Node.js & TypeScript.** Watch your backend's nervous system fire in real time, catch N+1 queries, async waterfalls, and event-loop stalls automatically, let your AI coding agent fix and verify them over MCP, and jump straight to the offending line in your IDE.
+
+---
+
+## What's New in v2.0
+
+- **Zero-Code Mode (`npx nerve-xray run -- npm run dev`):** Auto-instruments Express, Fastify, Koa, Hono, Next.js, raw `node:http`, `fetch`, `pg`, `mysql2`, `ioredis`, and `mongoose` using an ESM/CJS preload hook without changing a single line of application code.
+- **MCP Self-Healing Loop (`nerve-xray mcp` + `/mcp`):** Embedded Model Context Protocol JSON-RPC 2.0 server (both `stdio` and HTTP) for **Google Antigravity**, **OpenCode**, **Claude Code**, **Gemini CLI**, **Cursor**, and **Windsurf** — AI agents can list traces, read the exact offending code lines, and replay requests to verify their own fixes.
+- **1-Click Replay & Before/After Diff:** Re-fire captured HTTP requests against your running server (`POST /api/traces/:id/replay`) and inspect exact latency deltas, DB query counts, and resolved anomalies side-by-side.
+- **Event-Loop & Memory Spike Detection:** Uses Node `perf_hooks.monitorEventLoopDelay` and V8 heap sampling to catch synchronous main-thread stalls (`EVENT_LOOP_BLOCK`) and single-request memory spikes (`MEMORY_SPIKE`).
+- **Universal Hybrid IDE Opener:** One-click jump to `file:line:col` across **Antigravity**, **VS Code**, **Cursor**, **Windsurf**, **Zed**, **WebStorm**, or a **Custom Command** via safe backend CLI spawn with automatic protocol URI fallback.
 
 ---
 
@@ -14,11 +24,21 @@
 
 Traditional APM tools require cloud accounts, Docker sidecars, OpenTelemetry collectors, and heavy instrumentation boilerplate just to see why one local endpoint feels sluggish.
 
-**Nerve** is a zero-dependency-bloat, local-first runtime X-Ray you drop into Express or Next.js in two lines. As requests hit your server, Nerve streams a live circuit-board execution graph to `http://localhost:4319`, highlights N+1 storms and sequential async waterfalls automatically, opens the exact offending line in VS Code / Cursor / Windsurf / WebStorm, and generates a surgical AI fix prompt with one click.
+**Nerve** is a zero-bloat, local-first runtime X-Ray. Drop it in with two lines—or zero lines via `nerve-xray run`—and open `http://localhost:4319` to watch live requests illuminate a real-time circuit board, pinpoint N+1 storms, waterfalls, and main-thread stalls, and hand surgical context straight to your IDE or AI agent.
 
 ---
 
-## 2-Line Quickstart
+## Quickstart (Zero-Code or 2-Line Middleware)
+
+### Option A: Zero-Code Preload Runner
+
+```bash
+npx nerve-xray run -- npm run dev
+# or
+npx nerve-xray run -- node server.js
+```
+
+### Option B: 2-Line Express Middleware
 
 ```bash
 npm install -D nerve-xray
@@ -38,7 +58,7 @@ Start your server and open **`http://localhost:4319`**.
 
 ## Instant Playground Demo
 
-Try every anomaly detection mode locally without writing a single line of app code:
+Try all 6 live anomaly scenarios and Before/After Replay locally:
 
 ```bash
 git clone https://github.com/your-org/nerve-xray.git
@@ -53,13 +73,14 @@ Or via the CLI:
 npx nerve-xray demo --open
 ```
 
-The demo bar at the bottom of the dashboard lets you trigger five live scenarios with one click (or keys `1`–`5`):
+The floating demo bar triggers six live scenarios with one click (or keys `1`–`6`):
 
 1. **Fast Request** (`/api/fast`) — Clean green circuit (`~18ms`)
 2. **N+1 Storm** (`/api/n-plus-one`) — 12 sequential `order_items` queries lighting up Crimson Red (`~420ms`)
 3. **Async Waterfall** (`/api/waterfall`) — 3 sequential independent external fetches lighting up Amber (`~540ms`)
 4. **Slow External API** (`/api/slow-external`) — Parallel fetches triggering both `SLOW_SPAN` (`650ms`) and `DUPLICATE_FETCH`
 5. **Unhandled Crash** (`/api/crash`) — `500` error tracing straight to the throwing line in `examples/demo-app/src/server.ts`
+6. **CPU / Loop Block** (`/api/cpu-block`) — ~180ms synchronous CPU loop caught by `EVENT_LOOP_BLOCK`
 
 ---
 
@@ -74,6 +95,22 @@ Nerve runs its analyzer (`packages/core/src/analyzer.ts`) automatically whenever
 | `SLOW_SPAN` | `warning` / `critical` | Non-root leaf span `> 200ms` (`slowThresholdMs`) or `> 60%` of trace when trace `> 100ms` (`critical` if `> 1000ms` or `> 80%`) | Cache, tighten timeouts, or move off critical path |
 | `DUPLICATE_FETCH` | `warning` | Identical normalized `http-out` method + URL called `>= 2` times in one trace | Memoize / deduplicate in-flight promise per request |
 | `UNHANDLED_ERROR` | `critical` | Any span with `status === 'error'` or `statusCode >= 500` (pinpoints deepest error span) | Guard nullable results and handle errors explicitly |
+| `EVENT_LOOP_BLOCK` | `warning` / `critical` | Max event-loop lag `>= 50ms` (`critical` if `>= 150ms`) | Offload to `worker_threads`, stream, or chunk async |
+| `MEMORY_SPIKE` | `warning` / `critical` | Single-request heap delta `>= 25 MB` (`critical` if `>= 80 MB`) | Stream payloads and bound in-memory caches |
+
+---
+
+## Embedded MCP Server (AI Self-Healing Loop)
+
+Nerve exposes a built-in Model Context Protocol server over both HTTP (`POST http://127.0.0.1:4319/mcp`) and `stdio` (`npx nerve-xray mcp --port 4319`). Click **Connect AI / MCP** in the dashboard top bar for ready-to-copy configs for **Google Antigravity**, **OpenCode**, **Claude Code**, **Gemini CLI**, **Cursor**, and **Windsurf**.
+
+| MCP Tool | Purpose |
+| --- | --- |
+| `nerve_list_traces` | List recent traces with latency, status, anomaly summary, and event-loop lag |
+| `nerve_get_latest_anomalies` | Fetch active anomalies across recent traces with savings & file/line hints |
+| `nerve_inspect_trace` | Return full span tree, SQL/HTTP attributes, runtime metrics, and error stacks |
+| `nerve_read_span_source` | Safely read numbered source lines around the offending span inside `projectRoot` |
+| `nerve_replay_and_verify` | Re-fire the captured HTTP request and return the before/after `TraceDiff` |
 
 ---
 
@@ -88,7 +125,6 @@ import { nerve } from 'nerve-xray';
 const app = express();
 app.use(nerve({ port: 4319 }));
 
-// Optional: wrap individual middlewares to see middleware -> handler topology
 app.use('/api', nerve.middleware('authenticate', authMiddleware));
 
 app.get('/api/orders', async (req, res) => {
@@ -96,7 +132,6 @@ app.get('/api/orders', async (req, res) => {
   res.json(result);
 });
 
-// Optional: captures deepest stack frame on unhandled route errors
 app.use(nerve.errorHandler());
 ```
 
@@ -114,26 +149,13 @@ export const GET = withNerve(
 );
 ```
 
-### Manual Spans & Background Tasks
-
-```ts
-import { nerve, span, trace } from 'nerve-xray';
-
-// Inside an active request
-const cached = nerve.span('cache.get user:42', () => cache.get('42'), {
-  kind: 'cache',
-});
-
-// Standalone script or queue worker
-await trace('sync-billing-job', async () => {
-  await span('fetch-invoices', async () => syncInvoices());
-});
-```
-
-### Database Instrumentation (`pg`, Prisma, SQLite, Drizzle)
+### Manual Spans & Database Helpers (`pg`, Prisma, SQLite, Drizzle)
 
 ```ts
 import {
+  nerve,
+  span,
+  trace,
   instrumentPg,
   instrumentPrisma,
   instrumentSqlite,
@@ -141,22 +163,10 @@ import {
   traceQuery,
 } from 'nerve-xray';
 
-// PostgreSQL (node-postgres Pool or Client)
 const pool = instrumentPg(new Pool({ connectionString: process.env.DATABASE_URL }));
-
-// Prisma Client
 const prisma = instrumentPrisma(new PrismaClient());
-
-// better-sqlite3 / node:sqlite
 const sqlite = instrumentSqlite(new Database('app.db'));
-
-// Drizzle (instrument the driver passed to drizzle())
 const db = drizzle(instrumentDrizzle(pool));
-
-// Custom async query wrapper
-const rows = await traceQuery('SELECT * FROM users WHERE id = 42', () => rawQuery(), {
-  system: 'postgres',
-});
 ```
 
 ---
@@ -165,21 +175,18 @@ const rows = await traceQuery('SELECT * FROM users WHERE id = 42', () => rawQuer
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `port` | `number` | `4319` | Dashboard & WebSocket port (auto-increments up to 20 times on `EADDRINUSE`) |
-| `host` | `string` | `'127.0.0.1'` | Bind host (keep loopback for local security) |
-| `autoOpen` | `boolean` | `false` | Automatically open dashboard in default browser on startup |
+| `port` | `number` | `4319` | Dashboard, Replay, and MCP port (auto-increments up to 20 times on `EADDRINUSE`) |
+| `host` | `string` | `'127.0.0.1'` | Bind host (loopback only for security) |
+| `autoOpen` | `boolean` | `false` | Open dashboard in default browser on startup |
 | `enabled` | `boolean` | `NODE_ENV !== 'production' && NERVE_DISABLED !== '1'` | Master enable switch |
 | `server` | `boolean` | `true` | Start embedded HTTP + WebSocket dashboard server |
 | `maxTraces` | `number` | `300` | In-memory circular ring buffer capacity |
 | `slowThresholdMs` | `number` | `200` | Duration threshold in ms for `SLOW_SPAN` detection |
-| `projectRoot` | `string` | `process.cwd()` | Root directory used to compute relative `displayPath` values |
-| `demoMode` | `boolean` | `false` | Enables demo scenario metadata |
-| `demoEndpoints` | `string[]` | `undefined` | URLs rendered in the floating Demo Control Bar |
-| `captureFetch` | `boolean` | `true` | Idempotently intercept `globalThis.fetch` inside active traces |
-| `captureHttp` | `boolean` | `true` | Idempotently intercept `node:http` / `node:https` inside active traces |
+| `projectRoot` | `string` | `process.cwd()` | Root directory used for relative paths and file security sandboxing |
+| `captureFetch` | `boolean` | `true` | Intercept `globalThis.fetch` inside active traces |
+| `captureHttp` | `boolean` | `true` | Intercept `node:http` / `node:https` inside active traces |
 | `captureSource` | `boolean` | `true` | Capture user-code `SourceLocation` frames on span creation |
 | `ignorePaths` | `Array<string \| RegExp>` | `['/favicon.ico']` | Request pathnames skipped from tracing |
-| `stackIgnore` | `Array<string \| RegExp>` | `[]` | Additional stack frame paths to exclude when resolving user code |
 | `silent` | `boolean` | `false` | Suppress terminal startup banner |
 
 ---
@@ -188,51 +195,41 @@ const rows = await traceQuery('SELECT * FROM users WHERE id = 42', () => rawQuer
 
 ```mermaid
 flowchart LR
-  Req["Incoming HTTP / Next / Task"] --> ALS["AsyncLocalStorage Context"]
+  Req["Incoming HTTP / Preload / Next / Task"] --> ALS["AsyncLocalStorage + perf_hooks Monitor"]
   ALS --> Fetch["fetch / http-out Collector"]
-  ALS --> DB["DB Collectors (pg / Prisma / SQLite / traceQuery)"]
+  ALS --> DB["DB Collectors (pg / Prisma / SQLite / mysql2 / ioredis / mongoose)"]
   ALS --> Stack["Cross-Platform Stack Extractor"]
   ALS --> Redact["Secret & PII Redactor"]
   Redact --> Bus["nerveBus Event Stream"]
-  ALS --> Analyzer["Anomaly Analyzer (N+1 / Waterfall / Slow / Dup / Error)"]
-  Analyzer --> Ring["In-Memory Ring Buffer (max 300)"]
-  Bus --> WS["Embedded HTTP + WS Server (:4319)"]
+  ALS --> Analyzer["Anomaly Analyzer (N+1 / Waterfall / Slow / Dup / Error / Loop / Mem)"]
+  Analyzer --> Ring["In-Memory Ring Buffer + Server-Only Replay Snapshots"]
+  Bus --> WS["Embedded HTTP + WS + Replay + MCP Server (:4319)"]
   Ring --> WS
-  WS --> UI["React Flow Circuit Board & Waterfall UI"]
+  WS --> UI["React Flow Circuit Board, Replay Diff & AI Hub UI"]
 ```
-
-### How It Works Under the Hood
-
-1. **Async Context Propagation (`context.ts`):** Every incoming request starts a trace in Node's `AsyncLocalStorage`, propagating parent-child relationships cleanly across `async`/`await`, `Promise.all`, and timers without leaking across concurrent requests.
-2. **Synchronous Source Capture (`stack.ts`):** `startSpan` captures V8 stack frames synchronously before yielding to `await`, normalizes Windows (`C:\...`, `file:///C:/...`) and POSIX paths, and strips `node:internal`, `node_modules`, and Nerve's own frames so every span points directly to your application code.
-3. **Zero-Allocation Ring Buffer (`store.ts`):** Completed traces live in a fixed-capacity circular buffer in memory—no database or disk I/O required.
-4. **Live Circuit Board UI (`packages/ui`):** Connects over WebSocket (`/__nerve/ws`), lays out spans left-to-right with Dagre + `@xyflow/react`, animates traveling signal particles via a single `requestAnimationFrame` SVG path loop, and offers an instant Waterfall Timeline toggle.
-5. **IDE Deep Links & AI Fix Prompts:** Clicking **Open in Editor** launches `vscode://`, `cursor://`, `windsurf://`, or `webstorm://` directly to `file:line:col`. Clicking **Copy AI Fix Prompt** puts a structured Markdown debugging brief—complete with route, file/line, SQL/URLs, stack excerpt, and savings estimate—onto your clipboard.
 
 ---
 
 ## Security & Privacy
 
-- **Automatic Redaction (`redactor.ts`):** Headers, query parameters, URLs, and deep DB argument keys matching `/authorization|cookie|set-cookie|token|secret|password|passwd|api[-_]?key|credit/i` are replaced with `[REDACTED]` before storage or streaming.
-- **Localhost-Only Surface:** Dashboard server binds to `127.0.0.1` by default, enforces `Host` and `Origin` checks against local loopback hostnames on WebSocket upgrades and `DELETE /__nerve/api/traces`, guards static serving against path traversal, and sets `X-Content-Type-Options: nosniff` + `Referrer-Policy: no-referrer`.
-- **Disabled in Production:** Defaults to `enabled: false` when `NODE_ENV === 'production'` or `NERVE_DISABLED=1`.
-- **Fail-Safe Isolation:** All instrumentation hooks are wrapped in defensive `try/catch` blocks and never mutate host response bodies or headers.
+- **Automatic Redaction (`redactor.ts`):** Headers, query params, URLs, and deep DB args matching `/authorization|cookie|set-cookie|token|secret|password|passwd|api[-_]?key|credit/i` are masked with `[REDACTED]` before storage or WebSocket streaming.
+- **Server-Side Replay Snapshots:** Raw local replay headers stay strictly in server memory (`TraceStore`) and are never broadcast to browser clients.
+- **Localhost-Only & Path-Sandboxed:** Binds `127.0.0.1`, enforces `Host` & `Origin` loopback checks on `WS`, `DELETE`, `POST /api/*`, and `POST /mcp`, restricts editor launching and `nerve_read_span_source` strictly inside `projectRoot`, uses `spawn(..., { shell: false })`, and disables itself when `NODE_ENV === 'production'`.
 
 ---
 
 ## CLI
 
 ```bash
+npx nerve-xray run [--port 4319] [--open] -- <command>
+npx nerve-xray mcp [--port 4319]
 npx nerve-xray demo [--port 4319] [--open]
 npx nerve-xray doctor [--port 4319]
 ```
 
-- `demo` launches the self-contained Express playground and Nerve X-Ray dashboard.
-- `doctor` verifies Node.js `>=18.18`, `AsyncLocalStorage` propagation across `await`/`setTimeout`/`Promise.all`, `globalThis.fetch`, UI bundle presence, port availability, `ws`, and V8 stack normalization.
-
 ---
 
-## Monorepo Layout
+## Monorepo Layout & Development
 
 ```text
 Nerve/
@@ -240,40 +237,26 @@ Nerve/
 ├── tsconfig.base.json
 ├── packages/
 │   ├── shared/          # @nerve-xray/shared — TypeScript contracts
-│   ├── core/            # nerve-xray — ALS context, collectors, analyzer, WS server
+│   ├── core/            # nerve-xray — ALS, preload, monitors, replay, MCP, analyzer, server
 │   ├── ui/              # @nerve-xray/ui — Vite + React + Tailwind + React Flow dashboard
-│   └── cli/             # @nerve-xray/cli — nerve-xray CLI (demo, doctor)
+│   └── cli/             # @nerve-xray/cli — nerve-xray CLI (run, mcp, demo, doctor)
 └── examples/
-    └── demo-app/        # Realistic instrumented Express + mock DB/API playground
+    └── demo-app/        # Instrumented Express + mock DB/API playground (6 scenarios)
 ```
-
-### Development Workflow
 
 ```bash
 npm install
 npm run dev       # Vite HMR UI on :5173 + demo API on :3030 + Nerve server on :4319
 npm run build     # Builds shared -> ui (into core/dist/ui) -> core -> cli
-npm run typecheck # Strict TypeScript verification across all workspaces
+npm run typecheck # Strict TypeScript check across all 5 workspaces
 npm test          # Runs Vitest unit & integration suites
-npm run smoke     # End-to-end verification against live demo server
+npm run smoke     # End-to-end verification (6 scenarios, replay, MCP, preload runner)
 ```
 
 ---
 
-## Recording the Hero GIF
+## Contributing & License
 
-1. Run `npm run demo` and open `http://localhost:4319` at `1440x900`.
-2. Trigger **`1` Fast Request** to show a clean green circuit pulse.
-3. Trigger **`2` N+1 Storm** — watch 12 queries collapse into a pulsing Crimson `N+1 ×12` node, toggle **Group N+1: Off** to reveal the storm chain, then click **Waterfall Timeline** to show sequential blocking bars.
-4. Click the anomaly banner's **Inspect** button, highlight **Estimated Savings**, and click **Copy AI Fix Prompt**.
-5. Capture at 30fps and export as a looping GIF or MP4.
-
----
-
-## Contributing
-
-Contributions are welcome! Please run `npm run typecheck`, `npm test`, and `npm run smoke` before opening a pull request.
-
-## License
+Contributions are welcome. Please run `npm run typecheck`, `npm test`, and `npm run smoke` before opening a pull request.
 
 [MIT](./LICENSE) © Nerve contributors

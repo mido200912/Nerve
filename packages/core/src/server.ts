@@ -1,14 +1,20 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import type { Trace, WSMessage } from '@nerve-xray/shared';
+import type { SupportedIDE, Trace, WSMessage } from '@nerve-xray/shared';
 import { WebSocket, WebSocketServer } from 'ws';
+import { openInEditor } from './editor';
 import { emitNerve, onNerveEvent } from './events';
+import { getMcpInfo, handleMcpRequest } from './mcp/server';
+import { getCurrentRuntimeHealth } from './monitors/runtime';
+import { replayTrace } from './replay';
 import type { TraceStore } from './store';
 import { NERVE_VERSION } from './version';
 
 const MAX_PORT_ATTEMPTS = 20;
 const HEARTBEAT_MS = 25_000;
+const HEALTH_BROADCAST_MS = 2_000;
+const MAX_JSON_BODY_BYTES = 64 * 1024;
 const MAX_WS_BUFFERED_BYTES = 8 * 1024 * 1024;
 const ALLOWED_LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
@@ -96,6 +102,51 @@ function sendJson(
     'Cache-Control': 'no-cache',
   });
   res.end(JSON.stringify(body));
+}
+
+function readJsonBody(
+  req: http.IncomingMessage,
+  maxBytes = MAX_JSON_BODY_BYTES,
+): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+
+    req.on('data', (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+      total += buf.length;
+      if (total > maxBytes) {
+        settled = true;
+        reject(new Error('Payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(buf);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('Invalid JSON payload'));
+      }
+    });
+
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
 }
 
 function listenOnPort(
@@ -232,6 +283,112 @@ export async function startNerveServer(
           return;
         }
 
+        const replayMatch = /^\/(?:__nerve\/)?api\/traces\/([^/]+)\/replay$/.exec(
+          pathname,
+        );
+        if (method === 'POST' && replayMatch) {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          const traceId = decodeURIComponent(replayMatch[1]!);
+          void replayTrace(traceId, opts.store)
+            .then((result) => {
+              sendJson(res, 200, result);
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
+          return;
+        }
+
+        if (
+          method === 'POST' &&
+          (pathname === '/api/open-editor' || pathname === '/__nerve/api/open-editor')
+        ) {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          void readJsonBody(req)
+            .then(async (raw) => {
+              const payload = (raw && typeof raw === 'object' ? raw : {}) as Record<
+                string,
+                unknown
+              >;
+              const ide = (typeof payload.ide === 'string'
+                ? payload.ide
+                : 'vscode') as SupportedIDE;
+              const filePath =
+                typeof payload.filePath === 'string' ? payload.filePath : '';
+              const line = typeof payload.line === 'number' ? payload.line : 1;
+              const column =
+                typeof payload.column === 'number' ? payload.column : 1;
+              const customCommand =
+                typeof payload.customCommand === 'string'
+                  ? payload.customCommand
+                  : undefined;
+              const result = await openInEditor({
+                ide,
+                filePath,
+                line,
+                column,
+                customCommand,
+                projectRoot: opts.getInit().projectRoot,
+              });
+              sendJson(res, result.error ? 400 : 200, result);
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                ok: false,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
+          return;
+        }
+
+        if (method === 'GET' && pathname === '/mcp/info') {
+          const addr = server.address();
+          const activePort =
+            typeof addr === 'object' && addr ? addr.port : opts.port;
+          sendJson(res, 200, getMcpInfo(activePort));
+          return;
+        }
+
+        if (method === 'POST' && pathname === '/mcp') {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          void readJsonBody(req, 256 * 1024)
+            .then(async (raw) => {
+              const rpcRes = await handleMcpRequest(raw, {
+                store: opts.store,
+                projectRoot: opts.getInit().projectRoot,
+              });
+              if (rpcRes === null) {
+                applySecurityHeaders(res);
+                res.writeHead(204);
+                res.end();
+                return;
+              }
+              sendJson(res, 200, rpcRes);
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                jsonrpc: '2.0',
+                id: null,
+                error: {
+                  code: -32700,
+                  message: err instanceof Error ? err.message : 'Parse error',
+                },
+              });
+            });
+          return;
+        }
+
         if (method === 'GET' || method === 'HEAD') {
           serveStaticUi(req, res);
           return;
@@ -326,6 +483,21 @@ export async function startNerveServer(
     }, HEARTBEAT_MS);
     heartbeat.unref();
 
+    const healthTimer = setInterval(() => {
+      if (wss.clients.size === 0) return;
+      try {
+        const health = getCurrentRuntimeHealth();
+        emitNerve({
+          type: 'RUNTIME_HEALTH',
+          eventLoopLagMs: health.eventLoopLagMs,
+          heapUsedMb: health.heapUsedMb,
+        });
+      } catch {
+        // Ignore health broadcast error.
+      }
+    }, HEALTH_BROADCAST_MS);
+    healthTimer.unref();
+
     let boundPort: number | null = null;
     for (let i = 0; i < MAX_PORT_ATTEMPTS; i += 1) {
       const candidate = opts.port + i;
@@ -338,6 +510,7 @@ export async function startNerveServer(
 
     if (boundPort === null) {
       clearInterval(heartbeat);
+      clearInterval(healthTimer);
       unsubscribe();
       console.warn(
         `[nerve-xray] Could not bind dashboard server on ports ${opts.port}-${opts.port + MAX_PORT_ATTEMPTS - 1}. Continuing without UI server.`,
@@ -354,6 +527,7 @@ export async function startNerveServer(
       url,
       async close() {
         clearInterval(heartbeat);
+        clearInterval(healthTimer);
         unsubscribe();
         for (const client of wss.clients) {
           try {

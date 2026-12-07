@@ -8,7 +8,7 @@ import {
   useReactFlow,
   type NodeMouseHandler,
 } from '@xyflow/react';
-import { Layers, Play, Radio } from 'lucide-react';
+import { Layers, Loader2, Play, Radio, RotateCcw } from 'lucide-react';
 import type { Trace } from '@nerve-xray/shared';
 import { ReplayContext } from '../context/ReplayContext';
 import { useTraceStore } from '../store/useTraceStore';
@@ -38,6 +38,8 @@ function CircuitCanvasInner({
   const toggleGroupNPlusOne = useTraceStore((s) => s.toggleGroupNPlusOne);
   const replayToken = useTraceStore((s) => s.replayToken);
   const triggerReplay = useTraceStore((s) => s.triggerReplay);
+  const replayTrace = useTraceStore((s) => s.replayTrace);
+  const replayingTraceId = useTraceStore((s) => s.replayingTraceId);
   const setSelection = useTraceStore((s) => s.setSelection);
   const selection = useTraceStore((s) => s.selection);
 
@@ -160,6 +162,22 @@ function CircuitCanvasInner({
             <Play className="w-3 h-3" strokeWidth={1.5} />
             Replay Signal
           </button>
+
+          {!isLive && trace.replayable && (
+            <button
+              type="button"
+              disabled={Boolean(replayingTraceId)}
+              onClick={() => void replayTrace(trace.id)}
+              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs text-emerald-200 transition-all duration-150 active:scale-[0.97] disabled:opacity-60"
+            >
+              {replayingTraceId === trace.id ? (
+                <Loader2 className="w-3 h-3 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+              )}
+              <span>Replay &amp; Compare</span>
+            </button>
+          )}
 
           {hasNPlusOne && (
             <button

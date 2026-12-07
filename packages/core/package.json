@@ -5,6 +5,15 @@
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./preload": "./dist/preload.mjs",
+    "./preload.cjs": "./dist/preload.cjs",
+    "./package.json": "./package.json"
+  },
   "files": [
     "dist"
   ],
@@ -12,7 +21,7 @@
     "node": ">=18.18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/emit-preload.mjs",
     "dev": "tsc -w -p tsconfig.build.json --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"

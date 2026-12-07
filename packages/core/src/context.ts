@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import type {
+  ReplaySnapshot,
   SourceLocation,
   Span,
   SpanKind,
@@ -10,6 +11,11 @@ import type {
 import { analyzeTrace } from './analyzer';
 import { emitNerve } from './events';
 import { newSpanId, newTraceId } from './ids';
+import {
+  beginRuntimeSample,
+  endRuntimeSample,
+  type RuntimeSampleHandle,
+} from './monitors/runtime';
 import { redactAttributes } from './redactor';
 import { captureSource, sourceFromError } from './stack';
 import type { TraceStore } from './store';
@@ -54,6 +60,9 @@ export class ActiveTrace {
   readonly headers: Record<string, string>;
   readonly query: Record<string, string>;
   readonly demoMode: boolean;
+  readonly runtimeSample: RuntimeSampleHandle;
+  readonly replayOf?: string;
+  replaySnapshot?: ReplaySnapshot;
   finished = false;
   droppedSpans = 0;
 
@@ -63,6 +72,8 @@ export class ActiveTrace {
     headers: Record<string, string>;
     query: Record<string, string>;
     demoMode: boolean;
+    replayOf?: string;
+    replaySnapshot?: ReplaySnapshot;
   }) {
     this.id = newTraceId();
     this.method = opts.method.toUpperCase();
@@ -73,6 +84,9 @@ export class ActiveTrace {
     this.headers = opts.headers;
     this.query = opts.query;
     this.demoMode = opts.demoMode;
+    this.replayOf = opts.replayOf;
+    this.replaySnapshot = opts.replaySnapshot;
+    this.runtimeSample = beginRuntimeSample();
   }
 }
 
@@ -218,6 +232,8 @@ export function startTrace(opts: {
   headers: Record<string, string>;
   query: Record<string, string>;
   demoMode?: boolean;
+  replayOf?: string;
+  replaySnapshot?: ReplaySnapshot;
 }): ActiveTrace {
   const trace = new ActiveTrace({
     method: opts.method,
@@ -225,6 +241,8 @@ export function startTrace(opts: {
     headers: opts.headers,
     query: opts.query,
     demoMode: opts.demoMode ?? activeHooks.demoMode,
+    replayOf: opts.replayOf,
+    replaySnapshot: opts.replaySnapshot,
   });
 
   const rootHandle = new SpanHandle({
@@ -410,12 +428,15 @@ export function finishTrace(
       (a, b) => a.startTime - b.startTime || a.endTime - b.endTime,
     );
 
+    const runtimeMetrics = endRuntimeSample(trace.runtimeSample);
+
     const anomalies = analyzeTrace(
       {
         id: trace.id,
         statusCode,
         durationMs: endOffset,
         spans,
+        runtime: runtimeMetrics,
       },
       { slowThresholdMs: activeHooks.slowThresholdMs },
     );
@@ -438,6 +459,9 @@ export function finishTrace(
       status: traceStatus,
       spans,
       anomalies,
+      runtime: runtimeMetrics,
+      ...(trace.replaySnapshot ? { replayable: true } : {}),
+      ...(trace.replayOf ? { replayOf: trace.replayOf } : {}),
       metadata: {
         headers: trace.headers,
         query: trace.query,
@@ -445,7 +469,7 @@ export function finishTrace(
       },
     };
 
-    activeHooks.store.add(completed);
+    activeHooks.store.add(completed, trace.replaySnapshot);
     emitNerve({ type: 'TRACE_COMPLETE', trace: completed });
     return completed;
   } catch {

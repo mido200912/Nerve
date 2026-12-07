@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertTriangle,
+  Cpu,
   Database,
   Flame,
   Globe,
@@ -14,7 +15,7 @@ interface ScenarioMeta {
   label: string;
   hint: string;
   accent: string;
-  icon: 'fast' | 'n1' | 'waterfall' | 'slow' | 'crash' | 'default';
+  icon: 'fast' | 'n1' | 'waterfall' | 'slow' | 'crash' | 'cpu' | 'default';
 }
 
 function getScenarioMeta(url: string): ScenarioMeta {
@@ -65,6 +66,14 @@ function getScenarioMeta(url: string): ScenarioMeta {
       icon: 'crash',
     };
   }
+  if (pathname.endsWith('/api/cpu-block')) {
+    return {
+      label: 'CPU / Loop Block',
+      hint: '~180ms',
+      accent: 'hover:border-crimson/60 hover:text-red-200',
+      icon: 'cpu',
+    };
+  }
   return {
     label: pathname,
     hint: '',
@@ -85,6 +94,8 @@ function ScenarioIcon({ kind }: { kind: ScenarioMeta['icon'] }) {
       return <Globe className="w-3.5 h-3.5 text-amber-400" strokeWidth={1.5} />;
     case 'crash':
       return <AlertTriangle className="w-3.5 h-3.5 text-red-400" strokeWidth={1.5} />;
+    case 'cpu':
+      return <Cpu className="w-3.5 h-3.5 text-red-400" strokeWidth={1.5} />;
     case 'default':
       return <Play className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />;
   }
@@ -109,7 +120,7 @@ export function DemoControlBar() {
   };
 
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[95%]">
+    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[96%]">
       <div className="bg-zinc-950/85 backdrop-blur-md border border-line rounded-full px-2 py-1.5 shadow-2xl flex items-center gap-1.5 overflow-x-auto">
         {demoEndpoints.map((url, idx) => {
           const meta = getScenarioMeta(url);
@@ -130,7 +141,7 @@ export function DemoControlBar() {
               {meta.hint && (
                 <span className="font-mono text-[10px] text-zinc-500">{meta.hint}</span>
               )}
-              {idx < 5 && (
+              {idx < 6 && (
                 <kbd className="font-mono text-[9px] text-zinc-600 bg-obsidian border border-line rounded px-1 ml-0.5">
                   {idx + 1}
                 </kbd>

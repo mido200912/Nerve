@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import type { NerveConfig } from '@nerve-xray/shared';
 import {
   finishTrace,
@@ -8,6 +9,7 @@ import {
   startTrace,
 } from '../context';
 import { redactHeaders, redactQuery } from '../redactor';
+import { captureReplaySnapshot, serializeReplayBody } from '../replay';
 import { ensureRuntime } from '../runtime';
 
 export interface NerveRequest {
@@ -16,6 +18,8 @@ export interface NerveRequest {
   originalUrl?: string;
   baseUrl?: string;
   headers?: Record<string, string | string[] | undefined>;
+  body?: unknown;
+  socket?: IncomingMessage['socket'];
   route?: { path?: unknown };
 }
 
@@ -75,6 +79,35 @@ export function createExpressMiddleware(
 
     let activeTrace: ReturnType<typeof startTrace> | undefined;
     try {
+      const existingCtx = getContext();
+      if (existingCtx && !existingCtx.trace.finished) {
+        // Already instrumented by preload HTTP hook; enrich route on finish without duplicating.
+        res.once('finish', () => {
+          try {
+            const routePath = req.route?.path;
+            if (typeof routePath === 'string') {
+              const matched = `${req.baseUrl ?? ''}${routePath}` || '/';
+              existingCtx.trace.route = matched;
+              const root = existingCtx.trace.spans.get(existingCtx.trace.rootSpanId);
+              if (root) {
+                root.name = `${existingCtx.trace.method} ${matched}`;
+              }
+            }
+            if (
+              req.body !== undefined &&
+              existingCtx.trace.replaySnapshot &&
+              existingCtx.trace.replaySnapshot.body === undefined
+            ) {
+              existingCtx.trace.replaySnapshot.body = serializeReplayBody(req.body);
+            }
+          } catch {
+            // Fail-safe isolation.
+          }
+        });
+        next();
+        return;
+      }
+
       const rawUrl = req.originalUrl ?? req.url ?? '/';
       const { pathname, query } = parseUrlParts(rawUrl);
 
@@ -84,17 +117,33 @@ export function createExpressMiddleware(
       }
 
       const headers = req.headers ? redactHeaders(req.headers) : {};
+      const rawReplayOf = req.headers?.['x-nerve-replay-of'];
+      const replayOf =
+        typeof rawReplayOf === 'string' && rawReplayOf.length > 0
+          ? rawReplayOf
+          : undefined;
+      const replaySnapshot = captureReplaySnapshot(req as IncomingMessage);
+
       activeTrace = startTrace({
         method: req.method ?? 'GET',
         route: pathname,
         headers,
         query,
         demoMode: runtime.config.demoMode,
+        replayOf,
+        replaySnapshot,
       });
 
       const trace = activeTrace;
       const finalize = () => {
         try {
+          if (
+            req.body !== undefined &&
+            trace.replaySnapshot &&
+            trace.replaySnapshot.body === undefined
+          ) {
+            trace.replaySnapshot.body = serializeReplayBody(req.body);
+          }
           const routePath = req.route?.path;
           const routeOverride =
             typeof routePath === 'string'

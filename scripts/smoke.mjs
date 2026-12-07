@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const demoDir = path.join(root, 'examples', 'demo-app');
+const cliBin = path.join(root, 'packages', 'cli', 'dist', 'index.js');
 const require = createRequire(import.meta.url);
 
 function killTree(child) {
@@ -45,6 +46,72 @@ function assert(cond, label, detail = '') {
   return false;
 }
 
+async function postMcp(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return res.json();
+}
+
+const DEMO_PORT = 3130;
+const NERVE_PORT = 4419;
+const PRELOAD_NERVE_PORT = 4439;
+
+async function verifyZeroCodeRunner() {
+  const inlineScript = `
+    const http = require('node:http');
+    const srv = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+    srv.listen(0, '127.0.0.1', async () => {
+      const port = srv.address().port;
+      await fetch('http://127.0.0.1:' + port + '/hello');
+      const tracesRes = await fetch('http://127.0.0.1:${PRELOAD_NERVE_PORT}/__nerve/api/traces');
+      const traces = await tracesRes.json();
+      const hit = traces.find((t) => t.route === '/hello');
+      console.log(JSON.stringify({ zeroCodeTraceOk: Boolean(hit) }));
+      process.exitCode = hit ? 0 : 1;
+      srv.close();
+    });
+  `;
+
+  return new Promise((resolve) => {
+    const child = spawn(
+      process.execPath,
+      [cliBin, 'run', '--port', String(PRELOAD_NERVE_PORT), '--', 'node', '-e', inlineScript],
+      {
+        cwd: root,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', (d) => {
+      stdout += d.toString();
+    });
+    child.stderr?.on('data', (d) => {
+      stderr += d.toString();
+    });
+
+    const timer = setTimeout(() => {
+      killTree(child);
+      resolve({ ok: false, detail: `Timed out: ${stdout} ${stderr}` });
+    }, 15000);
+
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      resolve({
+        ok: code === 0 && stdout.includes('"zeroCodeTraceOk":true'),
+        detail: `exit=${code} stdout=${stdout.trim()} stderr=${stderr.trim()}`,
+      });
+    });
+  });
+}
+
 async function main() {
   let tsxArgs;
   try {
@@ -58,8 +125,8 @@ async function main() {
     cwd: demoDir,
     env: {
       ...process.env,
-      PORT: '3030',
-      NERVE_PORT: '4319',
+      PORT: String(DEMO_PORT),
+      NERVE_PORT: String(NERVE_PORT),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -74,25 +141,25 @@ async function main() {
 
   let allPassed = true;
   try {
-    const healthy = await waitForHealth('http://127.0.0.1:4319/__nerve/api/health', 20000);
+    const healthy = await waitForHealth(`http://127.0.0.1:${NERVE_PORT}/__nerve/api/health`, 20000);
     if (!assert(healthy, 'Nerve server health check', logs)) {
       process.exitCode = 1;
       return;
     }
 
-    // Trigger all 5 endpoints sequentially
-    await fetch('http://127.0.0.1:3030/api/fast', {
+    // Trigger all 6 demo endpoints sequentially
+    await fetch(`http://127.0.0.1:${DEMO_PORT}/api/fast`, {
       headers: { Authorization: 'Bearer demo-secret' },
     });
-    await fetch('http://127.0.0.1:3030/api/n-plus-one');
-    await fetch('http://127.0.0.1:3030/api/waterfall');
-    await fetch('http://127.0.0.1:3030/api/slow-external');
-    await fetch('http://127.0.0.1:3030/api/crash');
+    await fetch(`http://127.0.0.1:${DEMO_PORT}/api/n-plus-one`);
+    await fetch(`http://127.0.0.1:${DEMO_PORT}/api/waterfall`);
+    await fetch(`http://127.0.0.1:${DEMO_PORT}/api/slow-external`);
+    await fetch(`http://127.0.0.1:${DEMO_PORT}/api/crash`);
+    await fetch(`http://127.0.0.1:${DEMO_PORT}/api/cpu-block`);
 
-    // Small settle delay for async finish handlers
     await new Promise((r) => setTimeout(r, 250));
 
-    const tracesRes = await fetch('http://127.0.0.1:4319/__nerve/api/traces');
+    const tracesRes = await fetch(`http://127.0.0.1:${NERVE_PORT}/__nerve/api/traces`);
     const traces = await tracesRes.json();
 
     const byRoute = (route) => traces.find((t) => t.route === route);
@@ -102,8 +169,9 @@ async function main() {
       Boolean(fast) &&
         fast.anomalies.length === 0 &&
         fast.metadata?.headers?.authorization === '[REDACTED]' &&
-        fast.route === '/api/fast',
-      '/api/fast clean trace + header redaction',
+        fast.route === '/api/fast' &&
+        Boolean(fast.replayable),
+      '/api/fast clean trace + header redaction + replayable',
       JSON.stringify(fast?.anomalies ?? []),
     );
 
@@ -146,7 +214,77 @@ async function main() {
       JSON.stringify(crashAnom ?? crash),
     );
 
-    const uiHtml = await (await fetch('http://127.0.0.1:4319/')).text();
+    const cpu = byRoute('/api/cpu-block');
+    const cpuAnom = cpu?.anomalies?.find((a) => a.type === 'EVENT_LOOP_BLOCK');
+    allPassed &&= assert(
+      Boolean(cpuAnom) && (cpu?.runtime?.eventLoopMaxLagMs ?? 0) >= 50,
+      '/api/cpu-block detects EVENT_LOOP_BLOCK via perf_hooks monitor',
+      JSON.stringify({ runtime: cpu?.runtime, anomalies: cpu?.anomalies }),
+    );
+
+    // Replay & Diff check
+    const replayRes = await fetch(
+      `http://127.0.0.1:${NERVE_PORT}/api/traces/${encodeURIComponent(fast.id)}/replay`,
+      { method: 'POST' },
+    );
+    const replayPayload = await replayRes.json();
+    allPassed &&= assert(
+      replayRes.ok &&
+        replayPayload?.diff?.baselineTraceId === fast.id &&
+        replayPayload?.replayedTrace?.replayOf === fast.id,
+      'POST /api/traces/:id/replay returns valid TraceDiff and replayedTrace',
+      JSON.stringify(replayPayload),
+    );
+
+    // MCP HTTP + info check
+    const mcpInfoRes = await fetch(`http://127.0.0.1:${NERVE_PORT}/mcp/info`);
+    const mcpInfo = await mcpInfoRes.json();
+    allPassed &&= assert(
+      mcpInfoRes.ok && mcpInfo.ok && mcpInfo.tools?.length === 5,
+      'GET /mcp/info lists 5 MCP tools and client configs',
+      JSON.stringify(mcpInfo),
+    );
+
+    const mcpInit = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+    });
+    const mcpList = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/list',
+    });
+    const mcpTracesCall = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'nerve_list_traces', arguments: { limit: 10 } },
+    });
+    const mcpAnomCall = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'nerve_get_latest_anomalies', arguments: { severity: 'all' } },
+    });
+    const mcpReplayCall = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'nerve_replay_and_verify', arguments: { traceId: fast.id } },
+    });
+
+    allPassed &&= assert(
+      mcpInit?.result?.protocolVersion === '2024-11-05' &&
+        mcpList?.result?.tools?.length === 5 &&
+        !mcpTracesCall?.result?.isError &&
+        !mcpAnomCall?.result?.isError &&
+        !mcpReplayCall?.result?.isError,
+      'POST /mcp handles initialize, tools/list, and tools/call (traces, anomalies, replay)',
+      JSON.stringify({ mcpInit, mcpList, mcpReplayCall }),
+    );
+
+    const uiHtml = await (await fetch(`http://127.0.0.1:${NERVE_PORT}/`)).text();
     allPassed &&= assert(
       uiHtml.includes('id="root"'),
       'GET / serves built UI bundle with #root',
@@ -155,7 +293,7 @@ async function main() {
     if (typeof globalThis.WebSocket === 'function') {
       const initMsg = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('WS timeout')), 5000);
-        const ws = new globalThis.WebSocket('ws://127.0.0.1:4319/__nerve/ws');
+        const ws = new globalThis.WebSocket(`ws://127.0.0.1:${NERVE_PORT}/__nerve/ws`);
         ws.onmessage = (ev) => {
           clearTimeout(timer);
           try {
@@ -174,11 +312,18 @@ async function main() {
       allPassed &&= assert(
         initMsg.type === 'INIT' &&
           Array.isArray(initMsg.demoEndpoints) &&
-          initMsg.demoEndpoints.length === 5,
-        'WebSocket INIT delivers 5 demoEndpoints',
+          initMsg.demoEndpoints.length === 6,
+        'WebSocket INIT delivers 6 demoEndpoints',
         JSON.stringify(initMsg.demoEndpoints),
       );
     }
+
+    const preloadCheck = await verifyZeroCodeRunner();
+    allPassed &&= assert(
+      preloadCheck.ok,
+      'nerve-xray run -- node -e ... auto-instruments HTTP server via preload',
+      preloadCheck.detail,
+    );
 
     process.exitCode = allPassed ? 0 : 1;
   } finally {

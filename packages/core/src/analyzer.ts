@@ -1,4 +1,4 @@
-import type { Anomaly, AnomalyType, Span, Trace } from '@nerve-xray/shared';
+import type { Anomaly, AnomalyType, RuntimeMetrics, Span, Trace } from '@nerve-xray/shared';
 
 export const N_PLUS_ONE_MIN_REPEATS = 3;
 export const WATERFALL_MIN_TOTAL_MS = 120;
@@ -7,6 +7,10 @@ export const WATERFALL_GAP_TOLERANCE_MS = 2;
 export const SLOW_SHARE = 0.6;
 export const SLOW_SHARE_MIN_TRACE_MS = 100;
 export const DEFAULT_SLOW_THRESHOLD_MS = 200;
+export const EVENT_LOOP_BLOCK_WARN_MS = 50;
+export const EVENT_LOOP_BLOCK_CRIT_MS = 150;
+export const MEMORY_SPIKE_WARN_MB = 25;
+export const MEMORY_SPIKE_CRIT_MB = 80;
 
 export function normalizeQuery(sql: string): string {
   return sql
@@ -50,7 +54,7 @@ function truncate(text: string, max: number): string {
 }
 
 export function analyzeTrace(
-  input: Pick<Trace, 'id' | 'statusCode' | 'durationMs' | 'spans'>,
+  input: Pick<Trace, 'id' | 'statusCode' | 'durationMs' | 'spans' | 'runtime'>,
   opts?: { slowThresholdMs?: number },
 ): Anomaly[] {
   const slowThresholdMs = opts?.slowThresholdMs ?? DEFAULT_SLOW_THRESHOLD_MS;
@@ -62,6 +66,8 @@ export function analyzeTrace(
     SLOW_SPAN: 0,
     DUPLICATE_FETCH: 0,
     UNHANDLED_ERROR: 0,
+    EVENT_LOOP_BLOCK: 0,
+    MEMORY_SPIKE: 0,
   };
 
   const nextId = (type: AnomalyType): string => {
@@ -309,6 +315,50 @@ export function analyzeTrace(
         'Validate nullable results before dereferencing and handle expected upstream/database failures explicitly with structured error handling.',
       source: rootCause?.source,
     });
+  }
+
+  // 6. Event-Loop Blocking & Memory Spike Detectors
+  const runtime: RuntimeMetrics | undefined = input.runtime;
+  if (runtime) {
+    const rootSpan = spans.find((s) => s.parentId === null) ?? spans[0];
+    const cpuCandidate =
+      spans
+        .filter((s) => s.kind === 'function' && s.status !== 'error')
+        .sort((a, b) => b.durationMs - a.durationMs)[0] ?? rootSpan;
+
+    if (runtime.eventLoopMaxLagMs >= EVENT_LOOP_BLOCK_WARN_MS) {
+      const lagMs = Math.round(runtime.eventLoopMaxLagMs);
+      const isCritical = runtime.eventLoopMaxLagMs >= EVENT_LOOP_BLOCK_CRIT_MS;
+      anomalies.push({
+        id: nextId('EVENT_LOOP_BLOCK'),
+        type: 'EVENT_LOOP_BLOCK',
+        severity: isCritical ? 'critical' : 'warning',
+        title: `Event Loop Blocked (${lagMs}ms main-thread stall)`,
+        description: `Synchronous JavaScript execution stalled Node.js's event loop for ${lagMs}ms during this request, starving all concurrent connections.`,
+        affectedSpanIds: cpuCandidate ? [cpuCandidate.id] : [],
+        estimatedSavingsMs: lagMs,
+        suggestedFix:
+          'Offload CPU-heavy loops, synchronous crypto/compression, or large JSON work to worker_threads, use streaming transforms, or yield via async chunking.',
+        source: cpuCandidate?.source ?? rootSpan?.source,
+      });
+    }
+
+    if (runtime.heapDeltaMb >= MEMORY_SPIKE_WARN_MB) {
+      const deltaMb = Math.round(runtime.heapDeltaMb * 10) / 10;
+      const isCritical = runtime.heapDeltaMb >= MEMORY_SPIKE_CRIT_MB;
+      anomalies.push({
+        id: nextId('MEMORY_SPIKE'),
+        type: 'MEMORY_SPIKE',
+        severity: isCritical ? 'critical' : 'warning',
+        title: `Heap Memory Spike (+${deltaMb} MB in single request)`,
+        description: `V8 heap usage jumped by +${deltaMb} MB while handling this request, indicating unstreamed payload buffering or unbounded in-memory accumulation.`,
+        affectedSpanIds: cpuCandidate ? [cpuCandidate.id] : [],
+        estimatedSavingsMs: 0,
+        suggestedFix:
+          'Stream large payloads instead of buffering entire arrays/strings in memory, bound in-memory caches, and avoid retaining large closure references.',
+        source: cpuCandidate?.source ?? rootSpan?.source,
+      });
+    }
   }
 
   return anomalies;

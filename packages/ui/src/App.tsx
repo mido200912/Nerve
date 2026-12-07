@@ -2,8 +2,10 @@ import { useEffect, useMemo } from 'react';
 import type { Trace } from '@nerve-xray/shared';
 import { AnomalyBanner } from './components/AnomalyBanner';
 import { CircuitGraph } from './components/CircuitGraph';
+import { ConnectAIModal } from './components/ConnectAIModal';
 import { DemoControlBar } from './components/DemoControlBar';
 import { InspectorDrawer } from './components/InspectorDrawer';
+import { ReplayDiffBanner } from './components/ReplayDiffBanner';
 import { TopBar } from './components/TopBar';
 import { TraceFeed } from './components/TraceFeed';
 import { WaterfallView } from './components/WaterfallView';
@@ -80,7 +82,7 @@ export function App() {
         !event.altKey
       ) {
         const idx = Number(event.key) - 1;
-        if (idx >= 0 && idx < 5 && demoEndpoints[idx]) {
+        if (idx >= 0 && idx < 6 && demoEndpoints[idx]) {
           void fireDemo(demoEndpoints[idx]!);
         }
       }
@@ -98,6 +100,7 @@ export function App() {
         <TraceFeed />
 
         <main className="flex-1 flex flex-col relative min-w-0 min-h-0 overflow-hidden">
+          <ReplayDiffBanner />
           <AnomalyBanner trace={activeTrace} />
 
           <div className="flex-1 relative min-h-0 overflow-hidden">
@@ -112,6 +115,8 @@ export function App() {
           </div>
         </main>
       </div>
+
+      <ConnectAIModal />
     </div>
   );
 }

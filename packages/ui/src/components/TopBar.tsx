@@ -1,4 +1,4 @@
-import { Activity, Code2, Flame, Pause, Play, Trash2 } from 'lucide-react';
+import { Activity, Code2, Cpu, Flame, Pause, Play, Sparkles, Trash2 } from 'lucide-react';
 import { useTraceStore } from '../store/useTraceStore';
 import { EDITORS, type EditorId } from '../utils/ideLink';
 import { Logo } from './Logo';
@@ -7,14 +7,18 @@ export function TopBar() {
   const connection = useTraceStore((s) => s.connection);
   const traceCount = useTraceStore((s) => s.traces.length);
   const demoMode = useTraceStore((s) => s.demoEndpoints.length > 0);
+  const runtimeHealth = useTraceStore((s) => s.runtimeHealth);
   const view = useTraceStore((s) => s.view);
   const paused = useTraceStore((s) => s.paused);
   const pendingCount = useTraceStore((s) => s.pending.length);
   const editor = useTraceStore((s) => s.editor);
+  const customEditorCommand = useTraceStore((s) => s.customEditorCommand);
   const setView = useTraceStore((s) => s.setView);
   const togglePaused = useTraceStore((s) => s.togglePaused);
   const clearTraces = useTraceStore((s) => s.clearTraces);
   const setEditor = useTraceStore((s) => s.setEditor);
+  const setCustomEditorCommand = useTraceStore((s) => s.setCustomEditorCommand);
+  const setConnectModalOpen = useTraceStore((s) => s.setConnectModalOpen);
 
   const statusConfig =
     connection === 'open'
@@ -23,10 +27,17 @@ export function TopBar() {
         ? { dot: 'bg-amber-500 animate-pulse', label: 'Reconnecting', text: 'text-amber-400' }
         : { dot: 'bg-crimson', label: 'Offline', text: 'text-red-400' };
 
+  const lagColor =
+    runtimeHealth.eventLoopLagMs >= 150
+      ? 'text-red-300 border-crimson/50 bg-crimson/10'
+      : runtimeHealth.eventLoopLagMs >= 50
+        ? 'text-amber-300 border-amber-500/40 bg-amber-500/10'
+        : 'text-zinc-300 border-line bg-zinc-900/70';
+
   return (
-    <header className="h-12 shrink-0 border-b border-line bg-charcoal/95 px-4 flex items-center justify-between gap-4 select-none">
-      {/* Left: Brand + Connection */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="h-12 shrink-0 border-b border-line bg-charcoal/95 px-4 flex items-center justify-between gap-3 select-none overflow-x-auto">
+      {/* Left: Brand + Connection + Runtime Health Pill */}
+      <div className="flex items-center gap-2.5 min-w-0 shrink-0">
         <div className="flex items-center gap-2">
           <Logo />
           <span className="font-semibold tracking-tight text-sm text-zinc-50">
@@ -42,9 +53,16 @@ export function TopBar() {
         <div className="flex items-center gap-2 text-xs">
           <span className={`w-2 h-2 rounded-full ${statusConfig.dot}`} />
           <span className={`font-medium ${statusConfig.text}`}>{statusConfig.label}</span>
-          <span className="font-mono text-[11px] text-zinc-500">
-            {traceCount} {traceCount === 1 ? 'trace' : 'traces'}
-          </span>
+        </div>
+
+        <div
+          title="Live Node.js event-loop lag & trace count"
+          className={`hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[10px] ${lagColor}`}
+        >
+          <Cpu className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+          <span>{runtimeHealth.eventLoopLagMs.toFixed(1)}ms lag</span>
+          <span className="text-zinc-600">·</span>
+          <span>{traceCount} traces</span>
         </div>
 
         {demoMode && (
@@ -55,7 +73,7 @@ export function TopBar() {
       </div>
 
       {/* Center: View Switcher */}
-      <div className="flex items-center bg-obsidian border border-line rounded-lg p-0.5">
+      <div className="flex items-center bg-obsidian border border-line rounded-lg p-0.5 shrink-0">
         <button
           type="button"
           onClick={() => setView('circuit')}
@@ -82,8 +100,22 @@ export function TopBar() {
         </button>
       </div>
 
-      {/* Right: Controls + Editor selector */}
-      <div className="flex items-center gap-2">
+      {/* Right: Connect AI/MCP + Pause/Clear + IDE Selector */}
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setConnectModalOpen(true)}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/15 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
+        >
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              connection === 'open' ? 'bg-emerald-400' : 'bg-zinc-500'
+            }`}
+          />
+          <Sparkles className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
+          <span>Connect AI / MCP</span>
+        </button>
+
         <button
           type="button"
           onClick={togglePaused}
@@ -114,7 +146,7 @@ export function TopBar() {
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-zinc-900/70 text-xs font-medium text-zinc-400 hover:text-zinc-50 hover:border-zinc-700 transition-all duration-150 active:scale-[0.97]"
         >
           <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-          <span className="hidden sm:inline">Clear</span>
+          <span className="hidden lg:inline">Clear</span>
         </button>
 
         <div className="flex items-center gap-1.5 pl-2 border-l border-line">
@@ -131,6 +163,17 @@ export function TopBar() {
               </option>
             ))}
           </select>
+
+          {editor === 'custom' && (
+            <input
+              type="text"
+              aria-label="Custom editor command template"
+              value={customEditorCommand}
+              onChange={(e) => setCustomEditorCommand(e.target.value)}
+              placeholder="cmd --goto {file}:{line}:{col}"
+              className="w-44 bg-obsidian border border-line rounded-lg px-2 py-1 font-mono text-[11px] text-zinc-200 focus:outline-none focus:border-zinc-500"
+            />
+          )}
         </div>
       </div>
     </header>

@@ -5,14 +5,31 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  Loader2,
+  RotateCcw,
+  Terminal,
   X,
 } from 'lucide-react';
-import type { Anomaly, SourceLocation, Span, Trace } from '@nerve-xray/shared';
+import type {
+  Anomaly,
+  SourceLocation,
+  Span,
+  SupportedAIAgent,
+  Trace,
+} from '@nerve-xray/shared';
 import { useTraceStore } from '../store/useTraceStore';
-import { buildAiFixPrompt } from '../utils/aiPromptGen';
+import {
+  AI_AGENTS,
+  buildAiCliCommand,
+  buildAiFixPrompt,
+} from '../utils/aiPromptGen';
 import { formatMs } from '../utils/format';
 import { tokenizeSql, type SqlTokenType } from '../utils/highlightSql';
-import { buildEditorUri, EDITORS, type EditorId } from '../utils/ideLink';
+import {
+  EDITORS,
+  openInEditorRemote,
+  type EditorId,
+} from '../utils/ideLink';
 import { anomalyBadge, anomalyTone, spanTone } from '../utils/tone';
 import { KindIcon } from './KindIcon';
 
@@ -40,41 +57,57 @@ function SqlPreview({ sql }: { sql: string }) {
 
 function OpenInEditorButton({ source }: { source: SourceLocation }) {
   const editor = useTraceStore((s) => s.editor);
+  const customEditorCommand = useTraceStore((s) => s.customEditorCommand);
   const setEditor = useTraceStore((s) => s.setEditor);
-
-  const openEditor = () => {
-    const uri = buildEditorUri(editor, {
-      filePath: source.filePath,
-      line: source.line,
-      column: source.column,
-    });
-    window.location.href = uri;
-  };
+  const [statusToast, setStatusToast] = useState<string | null>(null);
 
   const label = EDITORS.find((e) => e.id === editor)?.label ?? 'VS Code';
 
+  const openEditor = async () => {
+    const res = await openInEditorRemote({
+      ide: editor,
+      filePath: source.filePath,
+      line: source.line,
+      column: source.column,
+      customCommand: customEditorCommand,
+    });
+    if (res.ok) {
+      setStatusToast(`Opened in ${label}`);
+    } else if (res.error) {
+      setStatusToast(res.error);
+    } else {
+      setStatusToast('Opening via protocol...');
+    }
+    window.setTimeout(() => setStatusToast(null), 2200);
+  };
+
   return (
-    <div className="inline-flex items-stretch rounded-lg border border-line bg-zinc-900 overflow-hidden">
-      <button
-        type="button"
-        onClick={openEditor}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800 transition-colors active:scale-[0.98]"
-      >
-        <ExternalLink className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
-        <span>Open in {label}</span>
-      </button>
-      <select
-        aria-label="Choose editor"
-        value={editor}
-        onChange={(e) => setEditor(e.target.value as EditorId)}
-        className="bg-zinc-950 border-l border-line px-1.5 py-1 text-[11px] text-zinc-400 focus:outline-none hover:text-zinc-200"
-      >
-        {EDITORS.map((ed) => (
-          <option key={ed.id} value={ed.id}>
-            {ed.label}
-          </option>
-        ))}
-      </select>
+    <div className="space-y-1.5">
+      <div className="inline-flex items-stretch rounded-lg border border-line bg-zinc-900 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => void openEditor()}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800 transition-colors active:scale-[0.98]"
+        >
+          <ExternalLink className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
+          <span>Open in {label}</span>
+        </button>
+        <select
+          aria-label="Choose editor"
+          value={editor}
+          onChange={(e) => setEditor(e.target.value as EditorId)}
+          className="bg-zinc-950 border-l border-line px-1.5 py-1 text-[11px] text-zinc-400 focus:outline-none hover:text-zinc-200"
+        >
+          {EDITORS.map((ed) => (
+            <option key={ed.id} value={ed.id}>
+              {ed.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {statusToast && (
+        <div className="font-mono text-[10px] text-emerald-300">{statusToast}</div>
+      )}
     </div>
   );
 }
@@ -113,7 +146,12 @@ function AnomalyDiagnosticCard({
   onSelectSpan: (spanId: string) => void;
 }) {
   const projectRoot = useTraceStore((s) => s.projectRoot);
-  const [copied, setCopied] = useState(false);
+  const aiAgent = useTraceStore((s) => s.aiAgent);
+  const setAiAgent = useTraceStore((s) => s.setAiAgent);
+  const replayTrace = useTraceStore((s) => s.replayTrace);
+  const replayingTraceId = useTraceStore((s) => s.replayingTraceId);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [copiedCli, setCopiedCli] = useState(false);
 
   const tone = anomalyTone(anomaly);
   const source =
@@ -122,12 +160,27 @@ function AnomalyDiagnosticCard({
       .map((id) => trace.spans.find((s) => s.id === id)?.source)
       .find((s): s is SourceLocation => Boolean(s));
 
+  const selectedAgentMeta = AI_AGENTS.find((a) => a.id === aiAgent) ?? AI_AGENTS[0]!;
+  const cliCommand = buildAiCliCommand(aiAgent, trace, anomaly);
+
   const handleCopyPrompt = async () => {
-    const prompt = buildAiFixPrompt(trace, anomaly, { projectRoot });
+    const prompt = buildAiFixPrompt(trace, anomaly, {
+      projectRoot,
+      agent: aiAgent,
+    });
     const ok = await copyText(prompt);
     if (ok) {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      setCopiedPrompt(true);
+      window.setTimeout(() => setCopiedPrompt(false), 1600);
+    }
+  };
+
+  const handleCopyCli = async () => {
+    if (!cliCommand) return;
+    const ok = await copyText(cliCommand);
+    if (ok) {
+      setCopiedCli(true);
+      window.setTimeout(() => setCopiedCli(false), 1600);
     }
   };
 
@@ -201,26 +254,86 @@ function AnomalyDiagnosticCard({
         </div>
       )}
 
-      <div className="flex items-center flex-wrap gap-2 pt-1">
+      {/* Editor + Replay row */}
+      <div className="flex items-start justify-between flex-wrap gap-2 pt-1">
         {source && <OpenInEditorButton source={source} />}
 
-        <button
-          type="button"
-          onClick={() => void handleCopyPrompt()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
-        >
-          {copied ? (
-            <>
-              <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} />
-              <span>Copied AI Fix Prompt</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>Copy AI Fix Prompt</span>
-            </>
+        {trace.replayable && (
+          <button
+            type="button"
+            disabled={Boolean(replayingTraceId)}
+            onClick={() => void replayTrace(trace.id)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97] disabled:opacity-60"
+          >
+            {replayingTraceId === trace.id ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+            )}
+            <span>Replay &amp; Compare</span>
+          </button>
+        )}
+      </div>
+
+      {/* Send to AI Split Action */}
+      <div className="rounded-lg border border-line bg-obsidian/75 p-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            Send to AI
+          </span>
+          <select
+            aria-label="Target AI agent"
+            value={aiAgent}
+            onChange={(e) => setAiAgent(e.target.value as SupportedAIAgent)}
+            className="bg-zinc-900 border border-line rounded-md px-2 py-0.5 text-[11px] text-zinc-200 focus:outline-none"
+          >
+            {AI_AGENTS.map((ag) => (
+              <option key={ag.id} value={ag.id}>
+                {ag.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyPrompt()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
+          >
+            {copiedPrompt ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} />
+                <span>Copied AI Fix Prompt</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Copy Prompt</span>
+              </>
+            )}
+          </button>
+
+          {selectedAgentMeta.isCli && cliCommand && (
+            <button
+              type="button"
+              onClick={() => void handleCopyCli()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-line text-xs font-medium text-zinc-100 transition-all duration-150 active:scale-[0.97]"
+            >
+              {copiedCli ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} />
+                  <span>Copied CLI Command</span>
+                </>
+              ) : (
+                <>
+                  <Terminal className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
+                  <span>Copy CLI Command</span>
+                </>
+              )}
+            </button>
           )}
-        </button>
+        </div>
       </div>
     </div>
   );
@@ -250,6 +363,8 @@ function SourceBlock({ source }: { source: SourceLocation }) {
 export function InspectorDrawer({ trace }: { trace: Trace | null }) {
   const selection = useTraceStore((s) => s.selection);
   const setSelection = useTraceStore((s) => s.setSelection);
+  const replayTrace = useTraceStore((s) => s.replayTrace);
+  const replayingTraceId = useTraceStore((s) => s.replayingTraceId);
 
   const isOpen = Boolean(trace && selection);
 
@@ -282,7 +397,6 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
 
     return (
       <div className="space-y-4">
-        {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-line flex items-center justify-center text-zinc-200 shrink-0 mt-0.5">
@@ -312,7 +426,6 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
           </div>
         </div>
 
-        {/* Timing Grid */}
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-charcoal border border-line p-2.5">
             <div className="text-[10px] text-zinc-500 uppercase font-mono">Start</div>
@@ -485,13 +598,12 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
       );
     }
 
-    // Trace overview
     const headerEntries = Object.entries(trace.metadata.headers);
     const queryEntries = Object.entries(trace.metadata.query);
 
     return (
       <div className="space-y-4">
-        <div className="rounded-xl bg-charcoal border border-line p-3 space-y-2">
+        <div className="rounded-xl bg-charcoal border border-line p-3 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="font-mono text-xs font-semibold text-zinc-100">
               {trace.method} {trace.route}
@@ -502,7 +614,24 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
           </div>
           <div className="text-xs text-zinc-400 font-mono">
             Total duration: {formatMs(trace.durationMs)} · {trace.spans.length} spans
+            {trace.runtime &&
+              ` · ${trace.runtime.eventLoopMaxLagMs.toFixed(1)}ms lag · ${trace.runtime.heapDeltaMb >= 0 ? '+' : ''}${trace.runtime.heapDeltaMb} MB`}
           </div>
+          {trace.replayable && (
+            <button
+              type="button"
+              disabled={Boolean(replayingTraceId)}
+              onClick={() => void replayTrace(trace.id)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
+            >
+              {replayingTraceId === trace.id ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+              )}
+              <span>Replay &amp; Compare</span>
+            </button>
+          )}
         </div>
 
         {trace.anomalies.map((a) => (

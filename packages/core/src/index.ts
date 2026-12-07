@@ -13,8 +13,12 @@ import {
   instrumentSqlite,
   traceQuery,
 } from './collectors/db';
+import { buildFallbackUri, openInEditor } from './editor';
 import { getActiveTraceId } from './context';
 import { onNerveEvent } from './events';
+import { getMcpInfo, handleMcpRequest, MCP_TOOLS } from './mcp/server';
+import { getCurrentRuntimeHealth } from './monitors/runtime';
+import { computeTraceDiff, replayTrace } from './replay';
 import { startNerve, stopNerve } from './runtime';
 import { getUiDir } from './server';
 import { ignoreSourceFile } from './stack';
@@ -49,6 +53,14 @@ export {
   startNerve,
   stopNerve,
   getUiDir,
+  computeTraceDiff,
+  replayTrace,
+  openInEditor,
+  buildFallbackUri,
+  getCurrentRuntimeHealth,
+  handleMcpRequest,
+  getMcpInfo,
+  MCP_TOOLS,
   NERVE_VERSION,
 };
 

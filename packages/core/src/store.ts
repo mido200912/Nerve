@@ -1,9 +1,10 @@
-import type { Trace } from '@nerve-xray/shared';
+import type { ReplaySnapshot, Trace } from '@nerve-xray/shared';
 
 export class TraceStore {
   private readonly capacity: number;
   private readonly buffer: Array<Trace | undefined>;
   private readonly index = new Map<string, number>();
+  private readonly snapshots = new Map<string, ReplaySnapshot>();
   private head = 0;
   private count = 0;
 
@@ -12,12 +13,13 @@ export class TraceStore {
     this.buffer = new Array<Trace | undefined>(this.capacity);
   }
 
-  add(trace: Trace): void {
+  add(trace: Trace, snapshot?: ReplaySnapshot): void {
     const slot = (this.head + this.count) % this.capacity;
     if (this.count === this.capacity) {
       const evicted = this.buffer[this.head];
       if (evicted) {
         this.index.delete(evicted.id);
+        this.snapshots.delete(evicted.id);
       }
       this.buffer[this.head] = trace;
       this.index.set(trace.id, this.head);
@@ -27,6 +29,13 @@ export class TraceStore {
       this.index.set(trace.id, slot);
       this.count += 1;
     }
+    if (snapshot) {
+      this.snapshots.set(trace.id, snapshot);
+    }
+  }
+
+  getReplaySnapshot(id: string): ReplaySnapshot | undefined {
+    return this.snapshots.get(id);
   }
 
   list(): Trace[] {
@@ -48,6 +57,7 @@ export class TraceStore {
   clear(): void {
     this.buffer.fill(undefined);
     this.index.clear();
+    this.snapshots.clear();
     this.head = 0;
     this.count = 0;
   }

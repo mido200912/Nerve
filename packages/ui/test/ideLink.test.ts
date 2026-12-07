@@ -36,6 +36,22 @@ describe('ideLink', () => {
     ).toBe('windsurf://file/home/dev/app/src/server.ts:7:2');
 
     expect(
+      buildEditorUri('antigravity', {
+        filePath: 'C:\\Users\\dev\\app\\src\\server.ts',
+        line: 12,
+        column: 4,
+      }),
+    ).toBe('antigravity://file/C:/Users/dev/app/src/server.ts:12:4');
+
+    expect(
+      buildEditorUri('zed', {
+        filePath: '/home/dev/app/src/server.ts',
+        line: 9,
+        column: 2,
+      }),
+    ).toBe('zed://file/home/dev/app/src/server.ts:9:2');
+
+    expect(
       buildEditorUri('webstorm', {
         filePath: 'C:\\Users\\dev\\My App\\src\\server.ts',
         line: 42,

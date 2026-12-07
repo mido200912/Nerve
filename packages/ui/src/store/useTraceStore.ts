@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { Span, Trace, WSMessage } from '@nerve-xray/shared';
+import type {
+  Span,
+  SupportedAIAgent,
+  Trace,
+  TraceDiff,
+  WSMessage,
+} from '@nerve-xray/shared';
 import type { EditorId } from '../utils/ideLink';
 
 export interface LiveTrace {
@@ -19,25 +25,58 @@ export type InspectorSelection =
 
 const MAX_TRACES = 300;
 const EDITOR_STORAGE_KEY = 'nerve.editor';
+const CUSTOM_EDITOR_STORAGE_KEY = 'nerve.customEditor';
+const AI_AGENT_STORAGE_KEY = 'nerve.aiAgent';
 
-function readStoredEditor(): EditorId {
+const VALID_EDITORS: Set<string> = new Set([
+  'antigravity',
+  'vscode',
+  'cursor',
+  'windsurf',
+  'zed',
+  'webstorm',
+  'custom',
+]);
+
+const VALID_AI_AGENTS: Set<string> = new Set([
+  'antigravity',
+  'opencode',
+  'claude-code',
+  'gemini-cli',
+  'cursor',
+  'windsurf',
+]);
+
+function readStorage(key: string): string | null {
   try {
-    const val = window.localStorage.getItem(EDITOR_STORAGE_KEY);
-    if (val === 'vscode' || val === 'cursor' || val === 'windsurf' || val === 'webstorm') {
-      return val;
-    }
+    return window.localStorage.getItem(key);
   } catch {
-    // Ignore storage access errors.
+    return null;
   }
-  return 'vscode';
 }
 
-function writeStoredEditor(editor: EditorId): void {
+function writeStorage(key: string, val: string): void {
   try {
-    window.localStorage.setItem(EDITOR_STORAGE_KEY, editor);
+    window.localStorage.setItem(key, val);
   } catch {
-    // Ignore storage access errors.
+    // Ignore storage errors.
   }
+}
+
+function readStoredEditor(): EditorId {
+  const val = readStorage(EDITOR_STORAGE_KEY);
+  return val && VALID_EDITORS.has(val) ? (val as EditorId) : 'vscode';
+}
+
+function readStoredCustomEditor(): string {
+  return readStorage(CUSTOM_EDITOR_STORAGE_KEY) ?? 'code --goto {file}:{line}:{col}';
+}
+
+function readStoredAiAgent(): SupportedAIAgent {
+  const val = readStorage(AI_AGENT_STORAGE_KEY);
+  return val && VALID_AI_AGENTS.has(val)
+    ? (val as SupportedAIAgent)
+    : 'antigravity';
 }
 
 export interface TraceState {
@@ -53,6 +92,13 @@ export interface TraceState {
   anomaliesOnly: boolean;
   search: string;
   editor: EditorId;
+  customEditorCommand: string;
+  aiAgent: SupportedAIAgent;
+  connectModalOpen: boolean;
+  runtimeHealth: { eventLoopLagMs: number; heapUsedMb: number };
+  replayDiff: TraceDiff | null;
+  replayingTraceId: string | null;
+  replayError: string | null;
   groupNPlusOne: boolean;
   projectRoot: string;
   demoEndpoints: string[];
@@ -68,6 +114,11 @@ export interface TraceState {
   setAnomaliesOnly: (only: boolean) => void;
   setSearch: (search: string) => void;
   setEditor: (editor: EditorId) => void;
+  setCustomEditorCommand: (cmd: string) => void;
+  setAiAgent: (agent: SupportedAIAgent) => void;
+  setConnectModalOpen: (open: boolean) => void;
+  clearReplayDiff: () => void;
+  replayTrace: (traceId: string) => Promise<void>;
   toggleGroupNPlusOne: () => void;
   triggerReplay: () => void;
   clearTraces: () => Promise<void>;
@@ -87,6 +138,16 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   anomaliesOnly: false,
   search: '',
   editor: typeof window !== 'undefined' ? readStoredEditor() : 'vscode',
+  customEditorCommand:
+    typeof window !== 'undefined'
+      ? readStoredCustomEditor()
+      : 'code --goto {file}:{line}:{col}',
+  aiAgent: typeof window !== 'undefined' ? readStoredAiAgent() : 'antigravity',
+  connectModalOpen: false,
+  runtimeHealth: { eventLoopLagMs: 0, heapUsedMb: 0 },
+  replayDiff: null,
+  replayingTraceId: null,
+  replayError: null,
   groupNPlusOne: true,
   projectRoot: '',
   demoEndpoints: [],
@@ -95,7 +156,7 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   setConnection: (connection) => set({ connection }),
 
   handleMessage: (msg) => {
-    set((state) => {
+    set((state): Partial<TraceState> => {
       switch (msg.type) {
         case 'INIT': {
           const newestFirst = [...msg.traces].reverse().slice(0, MAX_TRACES);
@@ -175,6 +236,28 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
           };
         }
 
+        case 'REPLAY_RESULT': {
+          const deduped = state.traces.filter((t) => t.id !== msg.replayedTrace.id);
+          const nextTraces = [msg.replayedTrace, ...deduped].slice(0, MAX_TRACES);
+          return {
+            traces: nextTraces,
+            replayDiff: msg.diff,
+            replayingTraceId: null,
+            replayError: null,
+            selectedTraceId: msg.replayedTrace.id,
+            replayToken: state.replayToken + 1,
+          };
+        }
+
+        case 'RUNTIME_HEALTH': {
+          return {
+            runtimeHealth: {
+              eventLoopLagMs: msg.eventLoopLagMs,
+              heapUsedMb: msg.heapUsedMb,
+            },
+          };
+        }
+
         case 'TRACES_CLEARED': {
           return {
             traces: [],
@@ -182,9 +265,12 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
             pending: [],
             selectedTraceId: null,
             selection: null,
+            replayDiff: null,
+            replayError: null,
           };
         }
       }
+      return {};
     });
   },
 
@@ -233,9 +319,62 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   setAnomaliesOnly: (anomaliesOnly) => set({ anomaliesOnly }),
   setSearch: (search) => set({ search }),
   setEditor: (editor) => {
-    writeStoredEditor(editor);
+    writeStorage(EDITOR_STORAGE_KEY, editor);
     set({ editor });
   },
+  setCustomEditorCommand: (customEditorCommand) => {
+    writeStorage(CUSTOM_EDITOR_STORAGE_KEY, customEditorCommand);
+    set({ customEditorCommand });
+  },
+  setAiAgent: (aiAgent) => {
+    writeStorage(AI_AGENT_STORAGE_KEY, aiAgent);
+    set({ aiAgent });
+  },
+  setConnectModalOpen: (connectModalOpen) => set({ connectModalOpen }),
+  clearReplayDiff: () => set({ replayDiff: null, replayError: null }),
+
+  replayTrace: async (traceId) => {
+    const state = get();
+    if (state.paused) {
+      state.togglePaused();
+    }
+    set({ replayingTraceId: traceId, replayError: null, followLatest: true });
+    try {
+      const res = await fetch(`/api/traces/${encodeURIComponent(traceId)}/replay`, {
+        method: 'POST',
+      });
+      const data = (await res.json()) as {
+        diff?: TraceDiff;
+        replayedTrace?: Trace;
+        error?: string;
+      };
+      if (!res.ok || !data.diff || !data.replayedTrace) {
+        set({
+          replayingTraceId: null,
+          replayError: data.error ?? `Replay failed (HTTP ${res.status})`,
+        });
+        return;
+      }
+      const replayed = data.replayedTrace;
+      set((s) => {
+        const deduped = s.traces.filter((t) => t.id !== replayed.id);
+        return {
+          traces: [replayed, ...deduped].slice(0, MAX_TRACES),
+          replayDiff: data.diff!,
+          replayingTraceId: null,
+          replayError: null,
+          selectedTraceId: replayed.id,
+          replayToken: s.replayToken + 1,
+        };
+      });
+    } catch (err) {
+      set({
+        replayingTraceId: null,
+        replayError: err instanceof Error ? err.message : 'Replay request failed',
+      });
+    }
+  },
+
   toggleGroupNPlusOne: () =>
     set((state) => ({ groupNPlusOne: !state.groupNPlusOne })),
   triggerReplay: () =>
@@ -253,6 +392,8 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
       pending: [],
       selectedTraceId: null,
       selection: null,
+      replayDiff: null,
+      replayError: null,
     });
   },
 
@@ -261,7 +402,7 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
     if (state.paused) {
       state.togglePaused();
     }
-    set({ followLatest: true });
+    set({ followLatest: true, replayDiff: null, replayError: null });
     try {
       await fetch(url, { mode: 'no-cors', cache: 'no-store' });
     } catch {

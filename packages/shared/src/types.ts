@@ -1,7 +1,62 @@
 export type SpanKind = 'http-in' | 'middleware' | 'db' | 'http-out' | 'function' | 'cache' | 'error';
 export type SpanStatus = 'ok' | 'warning' | 'error';
-export type AnomalyType = 'N_PLUS_ONE' | 'WATERFALL' | 'SLOW_SPAN' | 'DUPLICATE_FETCH' | 'UNHANDLED_ERROR';
+export type AnomalyType =
+  | 'N_PLUS_ONE'
+  | 'WATERFALL'
+  | 'SLOW_SPAN'
+  | 'DUPLICATE_FETCH'
+  | 'UNHANDLED_ERROR'
+  | 'EVENT_LOOP_BLOCK'
+  | 'MEMORY_SPIKE';
 export type AnomalySeverity = 'warning' | 'critical';
+
+export type SupportedIDE =
+  | 'antigravity'
+  | 'vscode'
+  | 'cursor'
+  | 'windsurf'
+  | 'zed'
+  | 'webstorm'
+  | 'custom';
+
+export type SupportedAIAgent =
+  | 'antigravity'
+  | 'opencode'
+  | 'claude-code'
+  | 'gemini-cli'
+  | 'cursor'
+  | 'windsurf';
+
+export interface ReplaySnapshot {
+  protocol: 'http' | 'https';
+  host: string;
+  port: number;
+  method: string;
+  url: string;
+  headers: Record<string, string>; // Keep raw headers in memory ONLY for local replay; never expose secrets to UI without redaction
+  body?: string;                   // Capture up to 64KB of request body safely
+}
+
+export interface RuntimeMetrics {
+  eventLoopMaxLagMs: number;
+  heapDeltaMb: number;
+}
+
+export interface TraceDiff {
+  baselineTraceId: string;
+  replayedTraceId: string;
+  durationBeforeMs: number;
+  durationAfterMs: number;
+  durationDeltaMs: number;
+  durationDeltaPct: number;
+  spanCountBefore: number;
+  spanCountAfter: number;
+  dbQueriesBefore: number;
+  dbQueriesAfter: number;
+  anomaliesBefore: number;
+  anomaliesAfter: number;
+  resolvedAnomalyTypes: AnomalyType[];
+}
 
 export interface SourceLocation {
   filePath: string;      // Absolute path normalized with forward slashes
@@ -52,6 +107,9 @@ export interface Trace {
   status: SpanStatus;
   spans: Span[];
   anomalies: Anomaly[];
+  runtime?: RuntimeMetrics;
+  replayable?: boolean;
+  replayOf?: string;
   metadata: {
     headers: Record<string, string>; // Redacted
     query: Record<string, string>;
@@ -64,7 +122,9 @@ export type WSMessage =
   | { type: 'TRACE_START'; traceId: string; method: string; route: string; startedAt: number }
   | { type: 'SPAN_EMIT'; traceId: string; span: Span }
   | { type: 'TRACE_COMPLETE'; trace: Trace }
-  | { type: 'TRACES_CLEARED' };
+  | { type: 'TRACES_CLEARED' }
+  | { type: 'REPLAY_RESULT'; diff: TraceDiff; replayedTrace: Trace }
+  | { type: 'RUNTIME_HEALTH'; eventLoopLagMs: number; heapUsedMb: number };
 
 export interface NerveConfig {
   port?: number;

@@ -1,4 +1,5 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Cpu, HardDrive } from 'lucide-react';
 import { useReplay } from '../context/ReplayContext';
 import type { CircuitFlowNode } from '../utils/graphBuilder';
 import { formatMs } from '../utils/format';
@@ -63,7 +64,13 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
           <div
             className={`w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${iconColors}`}
           >
-            <KindIcon kind={data.kind} className="w-3.5 h-3.5" />
+            {data.badges.some((b) => b.label === 'LOOP LAG') ? (
+              <Cpu className="w-3.5 h-3.5" strokeWidth={1.5} />
+            ) : data.badges.some((b) => b.label === 'MEM SPIKE') ? (
+              <HardDrive className="w-3.5 h-3.5" strokeWidth={1.5} />
+            ) : (
+              <KindIcon kind={data.kind} className="w-3.5 h-3.5" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="font-mono text-[11px] font-medium text-zinc-100 truncate">
