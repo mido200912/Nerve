@@ -1,11 +1,16 @@
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, ArrowRight, Check, Copy } from 'lucide-react';
 import type { Trace } from '@nerve-xray/shared';
 import { useTraceStore } from '../store/useTraceStore';
+import { buildBulkAiFixPrompt } from '../utils/aiPromptGen';
+import { copyToClipboard } from '../utils/clipboard';
 import { formatMs } from '../utils/format';
 import { anomalyTone } from '../utils/tone';
 
 export function AnomalyBanner({ trace }: { trace: Trace | null }) {
   const setSelection = useTraceStore((s) => s.setSelection);
+  const projectRoot = useTraceStore((s) => s.projectRoot);
+  const [copied, setCopied] = useState(false);
 
   if (!trace || trace.anomalies.length === 0) {
     return null;
@@ -20,6 +25,18 @@ export function AnomalyBanner({ trace }: { trace: Trace | null }) {
   const top = sorted[0]!;
   const tone = anomalyTone(top);
   const more = sorted.length - 1;
+
+  const handleCopyTraceIssues = async () => {
+    const prompt = buildBulkAiFixPrompt([trace], {
+      projectRoot,
+      scopeLabel: `${trace.method} ${trace.route}`,
+    });
+    const ok = await copyToClipboard(prompt);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }
+  };
 
   return (
     <div
@@ -51,18 +68,40 @@ export function AnomalyBanner({ trace }: { trace: Trace | null }) {
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setSelection({ type: 'anomaly', id: top.id })}
-        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium shrink-0 transition-all duration-150 active:scale-[0.97] ${
-          tone === 'critical'
-            ? 'bg-crimson/20 border-crimson/50 text-red-100 hover:bg-crimson/30'
-            : 'bg-amber-500/15 border-amber-500/40 text-amber-100 hover:bg-amber-500/25'
-        }`}
-      >
-        <span>Inspect</span>
-        <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-      </button>
+      <div className="flex items-center gap-2 shrink-0">
+        {trace.anomalies.length >= 2 && (
+          <button
+            type="button"
+            onClick={() => void handleCopyTraceIssues()}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} />
+                <span>Copied All ({trace.anomalies.length})</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Copy All ({trace.anomalies.length})</span>
+              </>
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setSelection({ type: 'anomaly', id: top.id })}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium shrink-0 transition-all duration-150 active:scale-[0.97] ${
+            tone === 'critical'
+              ? 'bg-crimson/20 border-crimson/50 text-red-100 hover:bg-crimson/30'
+              : 'bg-amber-500/15 border-amber-500/40 text-amber-100 hover:bg-amber-500/25'
+          }`}
+        >
+          <span>Inspect</span>
+          <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+        </button>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, CheckCircle2, Copy, Cpu, Loader2, Sparkles, Terminal, X } from 'lucide-react';
 import { useTraceStore } from '../store/useTraceStore';
+import { copyToClipboard } from '../utils/clipboard';
 
 type ClientTab = 'antigravity' | 'opencode' | 'claude' | 'gemini' | 'cursor';
 
@@ -12,30 +13,6 @@ const TABS: Array<{ id: ClientTab; label: string }> = [
   { id: 'cursor', label: 'Cursor & Windsurf' },
 ];
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below.
-  }
-  try {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(el);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 function CopyBlock({
   label,
   code,
@@ -46,7 +23,7 @@ function CopyBlock({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    const ok = await copyText(code);
+    const ok = await copyToClipboard(code);
     if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);

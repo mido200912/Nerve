@@ -22,7 +22,9 @@ import {
   AI_AGENTS,
   buildAiCliCommand,
   buildAiFixPrompt,
+  buildBulkAiFixPrompt,
 } from '../utils/aiPromptGen';
+import { copyToClipboard } from '../utils/clipboard';
 import { formatMs } from '../utils/format';
 import { tokenizeSql, type SqlTokenType } from '../utils/highlightSql';
 import {
@@ -112,30 +114,6 @@ function OpenInEditorButton({ source }: { source: SourceLocation }) {
   );
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below.
-  }
-  try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
 function AnomalyDiagnosticCard({
   trace,
   anomaly,
@@ -168,7 +146,7 @@ function AnomalyDiagnosticCard({
       projectRoot,
       agent: aiAgent,
     });
-    const ok = await copyText(prompt);
+    const ok = await copyToClipboard(prompt);
     if (ok) {
       setCopiedPrompt(true);
       window.setTimeout(() => setCopiedPrompt(false), 1600);
@@ -177,7 +155,7 @@ function AnomalyDiagnosticCard({
 
   const handleCopyCli = async () => {
     if (!cliCommand) return;
-    const ok = await copyText(cliCommand);
+    const ok = await copyToClipboard(cliCommand);
     if (ok) {
       setCopiedCli(true);
       window.setTimeout(() => setCopiedCli(false), 1600);
@@ -363,8 +341,10 @@ function SourceBlock({ source }: { source: SourceLocation }) {
 export function InspectorDrawer({ trace }: { trace: Trace | null }) {
   const selection = useTraceStore((s) => s.selection);
   const setSelection = useTraceStore((s) => s.setSelection);
+  const projectRoot = useTraceStore((s) => s.projectRoot);
   const replayTrace = useTraceStore((s) => s.replayTrace);
   const replayingTraceId = useTraceStore((s) => s.replayingTraceId);
+  const [copiedAllTrace, setCopiedAllTrace] = useState(false);
 
   const isOpen = Boolean(trace && selection);
 
@@ -617,21 +597,53 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
             {trace.runtime &&
               ` · ${trace.runtime.eventLoopMaxLagMs.toFixed(1)}ms lag · ${trace.runtime.heapDeltaMb >= 0 ? '+' : ''}${trace.runtime.heapDeltaMb} MB`}
           </div>
-          {trace.replayable && (
-            <button
-              type="button"
-              disabled={Boolean(replayingTraceId)}
-              onClick={() => void replayTrace(trace.id)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
-            >
-              {replayingTraceId === trace.id ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-              ) : (
-                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
-              )}
-              <span>Replay &amp; Compare</span>
-            </button>
-          )}
+          <div className="flex items-center flex-wrap gap-2">
+            {trace.replayable && (
+              <button
+                type="button"
+                disabled={Boolean(replayingTraceId)}
+                onClick={() => void replayTrace(trace.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
+              >
+                {replayingTraceId === trace.id ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                )}
+                <span>Replay &amp; Compare</span>
+              </button>
+            )}
+
+            {trace.anomalies.length >= 2 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  const prompt = buildBulkAiFixPrompt([trace], {
+                    projectRoot,
+                    scopeLabel: `${trace.method} ${trace.route}`,
+                  });
+                  const ok = await copyToClipboard(prompt);
+                  if (ok) {
+                    setCopiedAllTrace(true);
+                    window.setTimeout(() => setCopiedAllTrace(false), 1600);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
+              >
+                {copiedAllTrace ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} />
+                    <span>Copied All ({trace.anomalies.length})</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Copy All {trace.anomalies.length} Issues Prompt</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
         </div>
 
         {trace.anomalies.map((a) => (

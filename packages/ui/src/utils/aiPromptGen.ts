@@ -1,4 +1,4 @@
-import type { Anomaly, Span, SupportedAIAgent, Trace } from '@nerve-xray/shared';
+import type { Anomaly, SourceLocation, Span, SupportedAIAgent, Trace } from '@nerve-xray/shared';
 import { formatMs } from './format';
 
 export const AI_AGENTS: Array<{ id: SupportedAIAgent; label: string; isCli: boolean }> = [
@@ -8,6 +8,15 @@ export const AI_AGENTS: Array<{ id: SupportedAIAgent; label: string; isCli: bool
   { id: 'gemini-cli', label: 'Gemini CLI', isCli: true },
   { id: 'cursor', label: 'Cursor / Windsurf Chat', isCli: false },
 ];
+
+export interface CollectedIssue {
+  key: string;
+  trace: Trace;
+  anomaly: Anomaly;
+  source?: SourceLocation;
+  affectedSpans: Span[];
+  occurrences: number;
+}
 
 function taskChecklistFor(anomaly: Anomaly): string[] {
   switch (anomaly.type) {
@@ -51,15 +60,26 @@ function taskChecklistFor(anomaly: Anomaly): string[] {
   }
 }
 
+function getAffectedSpans(trace: Trace, anomaly: Anomaly): Span[] {
+  return anomaly.affectedSpanIds
+    .map((id) => trace.spans.find((s) => s.id === id))
+    .filter((s): s is Span => Boolean(s));
+}
+
+function resolvePrimarySource(
+  anomaly: Anomaly,
+  affectedSpans: Span[],
+): SourceLocation | undefined {
+  return anomaly.source ?? affectedSpans.find((s) => Boolean(s.source))?.source;
+}
+
 export function buildAiCliCommand(
   agent: SupportedAIAgent,
   trace: Trace,
   anomaly: Anomaly,
 ): string | null {
-  const affectedSpans = anomaly.affectedSpanIds
-    .map((id) => trace.spans.find((s) => s.id === id))
-    .filter((s): s is Span => Boolean(s));
-  const src = anomaly.source ?? affectedSpans[0]?.source;
+  const affectedSpans = getAffectedSpans(trace, anomaly);
+  const src = resolvePrimarySource(anomaly, affectedSpans);
   const loc = src ? `${src.displayPath}:${src.line}` : trace.route;
   const instruction = `Use Nerve MCP to inspect trace ${trace.id} and fix the ${anomaly.type} anomaly at ${loc}, then call nerve_replay_and_verify to confirm the fix.`;
 
@@ -82,11 +102,8 @@ export function buildAiFixPrompt(
   anomaly: Anomaly,
   opts?: { projectRoot?: string; agent?: SupportedAIAgent },
 ): string {
-  const affectedSpans = anomaly.affectedSpanIds
-    .map((id) => trace.spans.find((s) => s.id === id))
-    .filter((s): s is Span => Boolean(s));
-
-  const primarySource = anomaly.source ?? affectedSpans[0]?.source;
+  const affectedSpans = getAffectedSpans(trace, anomaly);
+  const primarySource = resolvePrimarySource(anomaly, affectedSpans);
   const locLine = primarySource
     ? `${primarySource.displayPath}:${primarySource.line}:${primarySource.column} (${primarySource.filePath})`
     : 'unknown source location';
@@ -161,6 +178,154 @@ export function buildAiFixPrompt(
       trace.id +
       '` after editing to verify the fix.',
     'Provide a minimal, clean diff that resolves this issue while preserving the existing API response shape.',
+  );
+
+  return lines.join('\n');
+}
+
+export function collectUniqueIssues(traces: Trace[]): CollectedIssue[] {
+  const sortedTraces = [...traces].sort((a, b) => b.startedAt - a.startedAt);
+  const byKey = new Map<string, CollectedIssue>();
+
+  for (const trace of sortedTraces) {
+    for (const anomaly of trace.anomalies) {
+      const affectedSpans = getAffectedSpans(trace, anomaly);
+      const source = resolvePrimarySource(anomaly, affectedSpans);
+      const sourceId = source ? `${source.displayPath}:${source.line}` : anomaly.title;
+      const key = `${trace.method} ${trace.route}|${anomaly.type}|${sourceId}`;
+
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.occurrences += 1;
+        continue;
+      }
+
+      byKey.set(key, {
+        key,
+        trace,
+        anomaly,
+        source,
+        affectedSpans,
+        occurrences: 1,
+      });
+    }
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => {
+    const sevA = a.anomaly.severity === 'critical' ? 0 : 1;
+    const sevB = b.anomaly.severity === 'critical' ? 0 : 1;
+    if (sevA !== sevB) return sevA - sevB;
+    return b.anomaly.estimatedSavingsMs - a.anomaly.estimatedSavingsMs;
+  });
+}
+
+export function buildBulkAiFixPrompt(
+  traces: Trace[],
+  opts?: { projectRoot?: string; scopeLabel?: string },
+): string {
+  const issues = collectUniqueIssues(traces);
+  if (issues.length === 0) {
+    return '# No Runtime Issues Detected\n\nAll inspected traces are clean.';
+  }
+
+  const criticalCount = issues.filter((i) => i.anomaly.severity === 'critical').length;
+  const warningCount = issues.length - criticalCount;
+  const totalSavingsMs = issues.reduce((acc, i) => acc + i.anomaly.estimatedSavingsMs, 0);
+
+  const lines: string[] = [
+    `# Fix ${issues.length} Runtime ${issues.length === 1 ? 'Issue' : 'Issues'}${opts?.scopeLabel ? ` (${opts.scopeLabel})` : ''}`,
+    '',
+    '## Executive Summary',
+    `- **Unique Issues:** ${issues.length} (${criticalCount} critical, ${warningCount} warning)`,
+    `- **Estimated Total Savings:** -${formatMs(totalSavingsMs)}`,
+  ];
+
+  if (opts?.projectRoot) {
+    lines.push(`- **Project Root:** \`${opts.projectRoot}\``);
+  }
+
+  lines.push(
+    '',
+    '| # | Severity | Route | Type | Source | Est. Savings | Seen |',
+    '| ---: | --- | --- | --- | --- | ---: | ---: |',
+  );
+
+  issues.forEach((item, idx) => {
+    const srcText = item.source
+      ? `\`${item.source.displayPath}:${item.source.line}\``
+      : 'unknown';
+    const savingsText =
+      item.anomaly.estimatedSavingsMs > 0
+        ? `-${formatMs(item.anomaly.estimatedSavingsMs)}`
+        : '—';
+    lines.push(
+      `| ${idx + 1} | ${item.anomaly.severity.toUpperCase()} | \`${item.trace.method} ${item.trace.route}\` | ${item.anomaly.type} | ${srcText} | ${savingsText} | ${item.occurrences}x |`,
+    );
+  });
+
+  const replayIds: string[] = [];
+  const seenReplay = new Set<string>();
+
+  issues.forEach((item, idx) => {
+    const { trace, anomaly, source, affectedSpans } = item;
+    if (!seenReplay.has(trace.id)) {
+      seenReplay.add(trace.id);
+      replayIds.push(trace.id);
+    }
+
+    const locLine = source
+      ? `${source.displayPath}:${source.line}:${source.column} (${source.filePath})`
+      : 'unknown source location';
+
+    lines.push(
+      '',
+      `## ${idx + 1}. [${anomaly.severity.toUpperCase()}] ${anomaly.type} — ${trace.method} ${trace.route}`,
+      `- **Title:** ${anomaly.title}`,
+      `- **Trace ID:** \`${trace.id}\` (HTTP ${trace.statusCode}, ${formatMs(trace.durationMs)}, seen ${item.occurrences}x)`,
+      `- **Source Location:** \`${locLine}\``,
+      `- **Estimated Savings:** -${formatMs(anomaly.estimatedSavingsMs)}`,
+      '',
+      '**Diagnosis:** ' + anomaly.description,
+    );
+
+    const dbSample = affectedSpans.find(
+      (s) => s.kind === 'db' && typeof s.attributes['db.statement'] === 'string',
+    );
+    if (dbSample) {
+      lines.push('', '```sql', String(dbSample.attributes['db.statement']), '```');
+    } else {
+      const httpUrls = affectedSpans
+        .filter((s) => s.kind === 'http-out')
+        .map((s) => {
+          const method = String(s.attributes['http.method'] ?? 'GET');
+          const url = String(s.attributes['http.url'] ?? s.name);
+          return `${method} ${url}`;
+        });
+      if (httpUrls.length > 0) {
+        lines.push('', '```text', ...httpUrls.slice(0, 6), '```');
+      }
+    }
+
+    const errSpan = affectedSpans.find((s) => s.error);
+    if (errSpan?.error) {
+      const excerpt = errSpan.error.stack.split(/\r?\n/).slice(0, 10).join('\n');
+      lines.push('', '**Error Stack Excerpt:**', '```text', excerpt, '```');
+    }
+
+    lines.push(
+      '',
+      '**Recommended Fix:** ' + anomaly.suggestedFix,
+      '',
+      '**Tasks:**',
+      ...taskChecklistFor(anomaly),
+    );
+  });
+
+  lines.push(
+    '',
+    '## Verification',
+    'After fixing all issues above, preserve each endpoint\'s existing API response shape and provide minimal, clean diffs.',
+    `If Nerve MCP is connected, verify your fixes by calling \`nerve_replay_and_verify\` for these trace IDs: ${replayIds.map((id) => `\`${id}\``).join(', ')}.`,
   );
 
   return lines.join('\n');

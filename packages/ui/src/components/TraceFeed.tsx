@@ -1,7 +1,10 @@
-import { AlertTriangle, Radio, Search } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, Check, Copy, Radio, Search } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '../hooks/useNow';
 import { useTraceStore } from '../store/useTraceStore';
+import { buildBulkAiFixPrompt, collectUniqueIssues } from '../utils/aiPromptGen';
+import { copyToClipboard } from '../utils/clipboard';
 import { formatMs, relativeTime } from '../utils/format';
 import { anomalyBadge, anomalyTone, traceTone } from '../utils/tone';
 
@@ -21,9 +24,26 @@ export function TraceFeed() {
   const selectedTraceId = useTraceStore((s) => s.selectedTraceId);
   const search = useTraceStore((s) => s.search);
   const anomaliesOnly = useTraceStore((s) => s.anomaliesOnly);
+  const projectRoot = useTraceStore((s) => s.projectRoot);
   const setSearch = useTraceStore((s) => s.setSearch);
   const setAnomaliesOnly = useTraceStore((s) => s.setAnomaliesOnly);
   const selectTrace = useTraceStore((s) => s.selectTrace);
+  const [copiedAll, setCopiedAll] = useState(false);
+
+  const uniqueIssues = collectUniqueIssues(traces);
+  const issueCount = uniqueIssues.length;
+
+  const handleCopyAllIssues = async () => {
+    const prompt = buildBulkAiFixPrompt(traces, {
+      projectRoot,
+      scopeLabel: 'All Buffered Traces',
+    });
+    const ok = await copyToClipboard(prompt);
+    if (ok) {
+      setCopiedAll(true);
+      window.setTimeout(() => setCopiedAll(false), 1600);
+    }
+  };
 
   const query = search.trim().toLowerCase();
 
@@ -86,6 +106,29 @@ export function TraceFeed() {
             {traces.filter((t) => t.anomalies.length > 0).length}
           </span>
         </button>
+
+        {issueCount > 0 && (
+          <button
+            type="button"
+            onClick={() => void handleCopyAllIssues()}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.98]"
+          >
+            <span className="flex items-center gap-1.5">
+              {copiedAll ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} />
+                  <span>Copied All ({issueCount})</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Copy All Issues ({issueCount})</span>
+                </>
+              )}
+            </span>
+            <span className="font-mono text-[10px] text-zinc-600">AI</span>
+          </button>
+        )}
       </div>
 
       {/* Trace list */}
