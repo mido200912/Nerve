@@ -1,0 +1,254 @@
+import { AlertTriangle, Radio, Search } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
+import { useNow } from '../hooks/useNow';
+import { useTraceStore } from '../store/useTraceStore';
+import { formatMs, relativeTime } from '../utils/format';
+import { anomalyBadge, anomalyTone, traceTone } from '../utils/tone';
+
+const METHOD_BADGE: Record<string, string> = {
+  GET: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+  POST: 'text-sky-400 bg-sky-500/10 border-sky-500/20',
+  PUT: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+  PATCH: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+  DELETE: 'text-red-400 bg-red-500/10 border-red-500/20',
+  TASK: 'text-zinc-300 bg-zinc-800 border-zinc-700',
+};
+
+export function TraceFeed() {
+  const now = useNow(1000);
+  const traces = useTraceStore((s) => s.traces);
+  const liveList = useTraceStore(useShallow((s) => Object.values(s.live)));
+  const selectedTraceId = useTraceStore((s) => s.selectedTraceId);
+  const search = useTraceStore((s) => s.search);
+  const anomaliesOnly = useTraceStore((s) => s.anomaliesOnly);
+  const setSearch = useTraceStore((s) => s.setSearch);
+  const setAnomaliesOnly = useTraceStore((s) => s.setAnomaliesOnly);
+  const selectTrace = useTraceStore((s) => s.selectTrace);
+
+  const query = search.trim().toLowerCase();
+
+  const filteredTraces = traces.filter((t) => {
+    if (anomaliesOnly && t.anomalies.length === 0 && t.statusCode < 500) {
+      return false;
+    }
+    if (!query) return true;
+    if (t.method.toLowerCase().includes(query)) return true;
+    if (t.route.toLowerCase().includes(query)) return true;
+    if (String(t.statusCode).includes(query)) return true;
+    return t.anomalies.some(
+      (a) =>
+        a.type.toLowerCase().includes(query) ||
+        a.title.toLowerCase().includes(query),
+    );
+  });
+
+  const filteredLive = liveList.filter((l) => {
+    if (anomaliesOnly) return false;
+    if (!query) return true;
+    return (
+      l.method.toLowerCase().includes(query) ||
+      l.route.toLowerCase().includes(query)
+    );
+  });
+
+  return (
+    <aside className="w-[300px] shrink-0 border-r border-line bg-charcoal flex flex-col min-h-0">
+      {/* Search + Filter header */}
+      <div className="p-3 border-b border-line space-y-2.5">
+        <div className="relative">
+          <Search
+            className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filter route, status, anomaly..."
+            className="w-full bg-obsidian border border-line rounded-lg pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500 transition-colors"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setAnomaliesOnly(!anomaliesOnly)}
+          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs transition-all duration-150 active:scale-[0.98] ${
+            anomaliesOnly
+              ? 'border-crimson/50 bg-crimson/10 text-red-200'
+              : 'border-line bg-obsidian/60 text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Anomalies only
+          </span>
+          <span className="font-mono text-[10px]">
+            {traces.filter((t) => t.anomalies.length > 0).length}
+          </span>
+        </button>
+      </div>
+
+      {/* Trace list */}
+      <div className="flex-1 overflow-y-auto divide-y divide-line/60">
+        {filteredLive.map((item) => {
+          const isSelected = selectedTraceId === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => selectTrace(item.id)}
+              className={`w-full text-left px-3 py-2.5 relative transition-colors hover:bg-zinc-900/70 animate-feed-in ${
+                isSelected ? 'bg-zinc-900/90' : ''
+              }`}
+            >
+              {isSelected && (
+                <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-emerald-400" />
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping-soft shrink-0" />
+                  <span
+                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded border ${
+                      METHOD_BADGE[item.method] ?? METHOD_BADGE.TASK
+                    }`}
+                  >
+                    {item.method}
+                  </span>
+                  <span className="font-mono text-xs text-zinc-100 truncate">
+                    {item.route}
+                  </span>
+                </div>
+                <span className="font-mono text-[10px] text-emerald-400 shrink-0">
+                  live
+                </span>
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500">
+                <span>{item.spans.length} spans</span>
+                <span>{relativeTime(item.startedAt, now)}</span>
+              </div>
+            </button>
+          );
+        })}
+
+        {filteredTraces.map((trace) => {
+          const isSelected = selectedTraceId === trace.id;
+          const tone = traceTone(trace);
+          const barColor =
+            tone === 'critical'
+              ? 'bg-crimson'
+              : tone === 'warning'
+                ? 'bg-amber-500'
+                : 'bg-emerald-400';
+          const durColor =
+            tone === 'critical'
+              ? 'text-red-400'
+              : tone === 'warning'
+                ? 'text-amber-400'
+                : 'text-emerald-400';
+
+          return (
+            <button
+              key={trace.id}
+              type="button"
+              onClick={() => selectTrace(trace.id)}
+              className={`w-full text-left px-3 py-2.5 relative transition-colors hover:bg-zinc-900/70 animate-feed-in ${
+                isSelected ? 'bg-zinc-900/90' : ''
+              }`}
+            >
+              {isSelected && (
+                <span className={`absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r ${barColor}`} />
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`font-mono text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${
+                      METHOD_BADGE[trace.method] ?? METHOD_BADGE.TASK
+                    }`}
+                  >
+                    {trace.method}
+                  </span>
+                  <span className="font-mono text-xs text-zinc-100 truncate">
+                    {trace.route}
+                  </span>
+                </div>
+                <span className={`font-mono text-xs font-medium shrink-0 ${durColor}`}>
+                  {formatMs(trace.durationMs)}
+                </span>
+              </div>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1 flex-wrap min-w-0">
+                  <span
+                    className={`font-mono text-[10px] ${
+                      trace.statusCode >= 500
+                        ? 'text-red-400'
+                        : trace.statusCode >= 400
+                          ? 'text-amber-400'
+                          : 'text-zinc-500'
+                    }`}
+                  >
+                    {trace.statusCode}
+                  </span>
+                  {trace.anomalies.slice(0, 2).map((a) => {
+                    const aTone = anomalyTone(a);
+                    return (
+                      <span
+                        key={a.id}
+                        className={`font-mono text-[10px] px-1.5 py-0.2 rounded border ${
+                          aTone === 'critical'
+                            ? 'text-red-300 bg-crimson/15 border-crimson/40'
+                            : 'text-amber-300 bg-amber-500/10 border-amber-500/30'
+                        }`}
+                      >
+                        {anomalyBadge(a, trace)}
+                      </span>
+                    );
+                  })}
+                  {trace.anomalies.length > 2 && (
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      +{trace.anomalies.length - 2}
+                    </span>
+                  )}
+                </div>
+
+                <span className="text-zinc-500 shrink-0">
+                  {relativeTime(trace.startedAt, now)}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+
+        {filteredLive.length === 0 && filteredTraces.length === 0 && (
+          <div className="p-6 text-center space-y-3">
+            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-line mx-auto flex items-center justify-center text-zinc-500">
+              <Radio className="w-4 h-4" strokeWidth={1.5} />
+            </div>
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-zinc-300">
+                {traces.length === 0 ? 'Listening for requests' : 'No matching traces'}
+              </p>
+              <p className="text-[11px] text-zinc-500 leading-relaxed">
+                {traces.length === 0
+                  ? 'Send traffic to your instrumented server or trigger a scenario below.'
+                  : 'Try clearing your search filter or toggling anomalies only.'}
+              </p>
+            </div>
+            {traces.length === 0 && (
+              <pre className="text-left font-mono text-[10px] text-zinc-400 bg-obsidian border border-line rounded-lg p-2.5 overflow-x-auto">
+                {'app.use(nerve())'}
+              </pre>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Buffer footer */}
+      <div className="px-3 py-2 border-t border-line flex items-center justify-between text-[11px] text-zinc-500 font-mono">
+        <span>Ring buffer</span>
+        <span>{traces.length} / 300</span>
+      </div>
+    </aside>
+  );
+}

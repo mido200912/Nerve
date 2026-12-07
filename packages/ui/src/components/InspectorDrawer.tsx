@@ -1,0 +1,582 @@
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Code2,
+  Copy,
+  ExternalLink,
+  X,
+} from 'lucide-react';
+import type { Anomaly, SourceLocation, Span, Trace } from '@nerve-xray/shared';
+import { useTraceStore } from '../store/useTraceStore';
+import { buildAiFixPrompt } from '../utils/aiPromptGen';
+import { formatMs } from '../utils/format';
+import { tokenizeSql, type SqlTokenType } from '../utils/highlightSql';
+import { buildEditorUri, EDITORS, type EditorId } from '../utils/ideLink';
+import { anomalyBadge, anomalyTone, spanTone } from '../utils/tone';
+import { KindIcon } from './KindIcon';
+
+const SQL_TOKEN_CLASS: Record<SqlTokenType, string> = {
+  kw: 'text-sky-300 font-semibold',
+  str: 'text-amber-300',
+  num: 'text-emerald-300',
+  param: 'text-red-300 font-semibold',
+  punct: 'text-zinc-400',
+  ident: 'text-zinc-100',
+};
+
+function SqlPreview({ sql }: { sql: string }) {
+  const tokens = tokenizeSql(sql);
+  return (
+    <pre className="font-mono text-xs leading-relaxed bg-obsidian border border-line rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all">
+      {tokens.map((tok, i) => (
+        <span key={i} className={SQL_TOKEN_CLASS[tok.type]}>
+          {tok.text}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+function OpenInEditorButton({ source }: { source: SourceLocation }) {
+  const editor = useTraceStore((s) => s.editor);
+  const setEditor = useTraceStore((s) => s.setEditor);
+
+  const openEditor = () => {
+    const uri = buildEditorUri(editor, {
+      filePath: source.filePath,
+      line: source.line,
+      column: source.column,
+    });
+    window.location.href = uri;
+  };
+
+  const label = EDITORS.find((e) => e.id === editor)?.label ?? 'VS Code';
+
+  return (
+    <div className="inline-flex items-stretch rounded-lg border border-line bg-zinc-900 overflow-hidden">
+      <button
+        type="button"
+        onClick={openEditor}
+        className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-800 transition-colors active:scale-[0.98]"
+      >
+        <ExternalLink className="w-3.5 h-3.5 text-emerald-400" strokeWidth={1.5} />
+        <span>Open in {label}</span>
+      </button>
+      <select
+        aria-label="Choose editor"
+        value={editor}
+        onChange={(e) => setEditor(e.target.value as EditorId)}
+        className="bg-zinc-950 border-l border-line px-1.5 py-1 text-[11px] text-zinc-400 focus:outline-none hover:text-zinc-200"
+      >
+        {EDITORS.map((ed) => (
+          <option key={ed.id} value={ed.id}>
+            {ed.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below.
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function AnomalyDiagnosticCard({
+  trace,
+  anomaly,
+  onSelectSpan,
+}: {
+  trace: Trace;
+  anomaly: Anomaly;
+  onSelectSpan: (spanId: string) => void;
+}) {
+  const projectRoot = useTraceStore((s) => s.projectRoot);
+  const [copied, setCopied] = useState(false);
+
+  const tone = anomalyTone(anomaly);
+  const source =
+    anomaly.source ??
+    anomaly.affectedSpanIds
+      .map((id) => trace.spans.find((s) => s.id === id)?.source)
+      .find((s): s is SourceLocation => Boolean(s));
+
+  const handleCopyPrompt = async () => {
+    const prompt = buildAiFixPrompt(trace, anomaly, { projectRoot });
+    const ok = await copyText(prompt);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }
+  };
+
+  return (
+    <div
+      className={`rounded-xl border p-3.5 space-y-3 ${
+        tone === 'critical'
+          ? 'bg-crimson/10 border-crimson/45'
+          : 'bg-amber-500/10 border-amber-500/40'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <AlertTriangle
+            className={`w-4 h-4 shrink-0 ${
+              tone === 'critical' ? 'text-red-400' : 'text-amber-400'
+            }`}
+            strokeWidth={1.5}
+          />
+          <span
+            className={`font-mono text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+              tone === 'critical'
+                ? 'bg-crimson/20 text-red-200 border-crimson/50'
+                : 'bg-amber-500/15 text-amber-200 border-amber-500/40'
+            }`}
+          >
+            {anomaly.severity} · {anomalyBadge(anomaly, trace)}
+          </span>
+        </div>
+        {anomaly.estimatedSavingsMs > 0 && (
+          <div className="font-mono text-xs font-semibold text-emerald-400 shrink-0">
+            Estimated Savings: -{formatMs(anomaly.estimatedSavingsMs)}
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <h4 className="text-xs font-semibold text-zinc-100">{anomaly.title}</h4>
+        <p className="text-xs text-zinc-300 leading-relaxed">{anomaly.description}</p>
+      </div>
+
+      <div className="bg-obsidian/80 border border-line rounded-lg p-2.5 space-y-1">
+        <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+          Suggested Fix
+        </div>
+        <p className="text-xs text-zinc-200 leading-relaxed">{anomaly.suggestedFix}</p>
+      </div>
+
+      {anomaly.affectedSpanIds.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            Affected Spans ({anomaly.affectedSpanIds.length})
+          </div>
+          <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+            {anomaly.affectedSpanIds.map((sid) => {
+              const sp = trace.spans.find((s) => s.id === sid);
+              if (!sp) return null;
+              return (
+                <button
+                  key={sid}
+                  type="button"
+                  onClick={() => onSelectSpan(sid)}
+                  className="w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded bg-obsidian/70 hover:bg-zinc-900 border border-line/70 text-[11px] font-mono transition-colors"
+                >
+                  <span className="truncate text-zinc-200">{sp.name}</span>
+                  <span className="text-zinc-400 shrink-0">{formatMs(sp.durationMs)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center flex-wrap gap-2 pt-1">
+        {source && <OpenInEditorButton source={source} />}
+
+        <button
+          type="button"
+          onClick={() => void handleCopyPrompt()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
+        >
+          {copied ? (
+            <>
+              <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} />
+              <span>Copied AI Fix Prompt</span>
+            </>
+          ) : (
+            <>
+              <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Copy AI Fix Prompt</span>
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SourceBlock({ source }: { source: SourceLocation }) {
+  return (
+    <div className="rounded-xl border border-line bg-charcoal/80 p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-400 min-w-0">
+          <Code2 className="w-3.5 h-3.5 text-zinc-500 shrink-0" strokeWidth={1.5} />
+          <span className="truncate text-zinc-200">
+            {source.displayPath}:{source.line}:{source.column}
+          </span>
+        </div>
+        {source.functionName && (
+          <span className="font-mono text-[10px] text-zinc-500 shrink-0">
+            {source.functionName}()
+          </span>
+        )}
+      </div>
+      <OpenInEditorButton source={source} />
+    </div>
+  );
+}
+
+export function InspectorDrawer({ trace }: { trace: Trace | null }) {
+  const selection = useTraceStore((s) => s.selection);
+  const setSelection = useTraceStore((s) => s.setSelection);
+
+  const isOpen = Boolean(trace && selection);
+
+  if (!isOpen || !trace || !selection) {
+    return null;
+  }
+
+  const selectSpan = (id: string) => setSelection({ type: 'span', id });
+  const totalMs = Math.max(trace.durationMs, 0.1);
+
+  const renderSpanDetail = (span: Span) => {
+    const tone = spanTone(span, trace.anomalies);
+    const relatedAnomalies = trace.anomalies.filter((a) =>
+      a.affectedSpanIds.includes(span.id),
+    );
+    const sql =
+      typeof span.attributes['db.statement'] === 'string'
+        ? span.attributes['db.statement']
+        : null;
+    const httpUrl =
+      typeof span.attributes['http.url'] === 'string'
+        ? span.attributes['http.url']
+        : null;
+    const httpMethod =
+      typeof span.attributes['http.method'] === 'string'
+        ? span.attributes['http.method']
+        : null;
+
+    const attrEntries = Object.entries(span.attributes);
+
+    return (
+      <div className="space-y-4">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-line flex items-center justify-center text-zinc-200 shrink-0 mt-0.5">
+              <KindIcon kind={span.kind} className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-mono text-xs font-semibold text-zinc-100 break-all">
+                {span.name}
+              </h3>
+              <div className="mt-1 flex items-center gap-2">
+                <span className="font-mono text-[10px] uppercase text-zinc-500">
+                  {span.kind}
+                </span>
+                <span
+                  className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border ${
+                    tone === 'critical'
+                      ? 'bg-crimson/15 text-red-300 border-crimson/40'
+                      : tone === 'warning'
+                        ? 'bg-amber-500/10 text-amber-300 border-amber-500/40'
+                        : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                  }`}
+                >
+                  {span.status}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Timing Grid */}
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg bg-charcoal border border-line p-2.5">
+            <div className="text-[10px] text-zinc-500 uppercase font-mono">Start</div>
+            <div className="font-mono text-xs text-zinc-100 mt-0.5">
+              +{formatMs(span.startTime)}
+            </div>
+          </div>
+          <div className="rounded-lg bg-charcoal border border-line p-2.5">
+            <div className="text-[10px] text-zinc-500 uppercase font-mono">Duration</div>
+            <div className="font-mono text-xs text-zinc-100 mt-0.5">
+              {formatMs(span.durationMs)}
+            </div>
+          </div>
+          <div className="rounded-lg bg-charcoal border border-line p-2.5">
+            <div className="text-[10px] text-zinc-500 uppercase font-mono">Share</div>
+            <div className="font-mono text-xs text-zinc-100 mt-0.5">
+              {Math.min(100, Math.round((span.durationMs / totalMs) * 100))}%
+            </div>
+          </div>
+        </div>
+
+        {span.source && <SourceBlock source={span.source} />}
+
+        {sql && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              SQL Query
+            </div>
+            <SqlPreview sql={sql} />
+          </div>
+        )}
+
+        {httpUrl && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Outgoing Request
+            </div>
+            <div className="font-mono text-xs bg-obsidian border border-line rounded-lg p-2.5 break-all text-zinc-200">
+              <span className="text-emerald-400 font-semibold mr-2">
+                {httpMethod ?? 'GET'}
+              </span>
+              {httpUrl}
+            </div>
+          </div>
+        )}
+
+        {span.error && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-red-400">
+              Error Stack
+            </div>
+            <div className="rounded-lg border border-crimson/50 bg-crimson/10 p-3 space-y-2">
+              <div className="font-mono text-xs font-semibold text-red-200">
+                {span.error.name}: {span.error.message}
+              </div>
+              <pre className="font-mono text-[10px] leading-relaxed overflow-x-auto whitespace-pre-wrap break-all">
+                {span.error.stack.split(/\r?\n/).map((line, idx) => {
+                  const isUser =
+                    line.includes('at ') &&
+                    !line.includes('node_modules') &&
+                    !line.includes('node:internal');
+                  return (
+                    <div
+                      key={idx}
+                      className={isUser ? 'text-zinc-100 font-medium' : 'text-zinc-500'}
+                    >
+                      {line}
+                    </div>
+                  );
+                })}
+              </pre>
+            </div>
+          </div>
+        )}
+
+        {attrEntries.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Attributes
+            </div>
+            <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
+              {attrEntries.map(([k, v]) => (
+                <div
+                  key={k}
+                  className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
+                >
+                  <span className="text-zinc-500 shrink-0">{k}</span>
+                  <span className="text-zinc-200 text-right break-all">
+                    {v === null ? 'null' : String(v)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {relatedAnomalies.map((a) => (
+          <AnomalyDiagnosticCard
+            key={a.id}
+            trace={trace}
+            anomaly={a}
+            onSelectSpan={selectSpan}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  const renderContent = () => {
+    if (selection.type === 'span') {
+      const span = trace.spans.find((s) => s.id === selection.id);
+      if (!span) {
+        return <p className="text-xs text-zinc-500">Span not found in trace.</p>;
+      }
+      return renderSpanDetail(span);
+    }
+
+    if (selection.type === 'group') {
+      const anomaly = trace.anomalies.find((a) => a.id === selection.anomalyId);
+      const members = selection.spanIds
+        .map((id) => trace.spans.find((s) => s.id === id))
+        .filter((s): s is Span => Boolean(s));
+
+      return (
+        <div className="space-y-4">
+          {anomaly && (
+            <AnomalyDiagnosticCard
+              trace={trace}
+              anomaly={anomaly}
+              onSelectSpan={selectSpan}
+            />
+          )}
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Grouped Queries ({members.length})
+            </div>
+            <div className="space-y-1.5">
+              {members.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => selectSpan(m.id)}
+                  className="w-full text-left p-2.5 rounded-lg bg-charcoal hover:bg-zinc-900 border border-line flex items-center justify-between gap-2 transition-colors"
+                >
+                  <span className="font-mono text-[11px] text-zinc-200 truncate">
+                    {String(m.attributes['db.statement'] ?? m.name)}
+                  </span>
+                  <span className="font-mono text-[11px] text-red-300 shrink-0">
+                    {formatMs(m.durationMs)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (selection.type === 'anomaly') {
+      const anomaly = trace.anomalies.find((a) => a.id === selection.id);
+      if (!anomaly) {
+        return <p className="text-xs text-zinc-500">Anomaly not found.</p>;
+      }
+      return (
+        <AnomalyDiagnosticCard
+          trace={trace}
+          anomaly={anomaly}
+          onSelectSpan={selectSpan}
+        />
+      );
+    }
+
+    // Trace overview
+    const headerEntries = Object.entries(trace.metadata.headers);
+    const queryEntries = Object.entries(trace.metadata.query);
+
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl bg-charcoal border border-line p-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-xs font-semibold text-zinc-100">
+              {trace.method} {trace.route}
+            </span>
+            <span className="font-mono text-xs text-zinc-300">
+              HTTP {trace.statusCode}
+            </span>
+          </div>
+          <div className="text-xs text-zinc-400 font-mono">
+            Total duration: {formatMs(trace.durationMs)} · {trace.spans.length} spans
+          </div>
+        </div>
+
+        {trace.anomalies.map((a) => (
+          <AnomalyDiagnosticCard
+            key={a.id}
+            trace={trace}
+            anomaly={a}
+            onSelectSpan={selectSpan}
+          />
+        ))}
+
+        {headerEntries.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Request Headers (Redacted)
+            </div>
+            <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
+              {headerEntries.map(([k, v]) => (
+                <div
+                  key={k}
+                  className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
+                >
+                  <span className="text-zinc-500 shrink-0">{k}</span>
+                  <span className="text-zinc-200 text-right break-all">{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {queryEntries.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+              Query Parameters
+            </div>
+            <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
+              {queryEntries.map(([k, v]) => (
+                <div
+                  key={k}
+                  className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
+                >
+                  <span className="text-zinc-500 shrink-0">{k}</span>
+                  <span className="text-zinc-200 text-right break-all">{v}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <aside className="absolute top-0 right-0 bottom-0 z-30 w-[420px] max-w-full bg-zinc-950/85 backdrop-blur-md border-l border-line flex flex-col shadow-2xl animate-drawer-in">
+      <div className="h-11 shrink-0 px-4 border-b border-line flex items-center justify-between">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
+          {selection.type === 'span'
+            ? 'Span Inspector'
+            : selection.type === 'group'
+              ? 'N+1 Storm Inspector'
+              : selection.type === 'anomaly'
+                ? 'Anomaly Diagnosis'
+                : 'Trace Metadata'}
+        </span>
+        <button
+          type="button"
+          aria-label="Close inspector"
+          onClick={() => setSelection(null)}
+          className="p-1 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 transition-colors"
+        >
+          <X className="w-4 h-4" strokeWidth={1.5} />
+        </button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4">{renderContent()}</div>
+    </aside>
+  );
+}
