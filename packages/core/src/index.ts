@@ -1,0 +1,57 @@
+import {
+  createExpressMiddleware,
+  nerveErrorHandler,
+  wrapMiddleware,
+} from './adapters/express';
+import { span, trace } from './adapters/generic';
+import { withNerve } from './adapters/next';
+import { analyzeTrace, normalizeQuery } from './analyzer';
+import {
+  instrumentDrizzle,
+  instrumentPg,
+  instrumentPrisma,
+  instrumentSqlite,
+  traceQuery,
+} from './collectors/db';
+import { getActiveTraceId } from './context';
+import { onNerveEvent } from './events';
+import { startNerve, stopNerve } from './runtime';
+import { getUiDir } from './server';
+import { ignoreSourceFile } from './stack';
+import { TraceStore } from './store';
+import { NERVE_VERSION } from './version';
+
+export const nerve = Object.assign(createExpressMiddleware, {
+  span,
+  trace,
+  middleware: wrapMiddleware,
+  errorHandler: nerveErrorHandler,
+  query: traceQuery,
+});
+
+export {
+  withNerve,
+  span,
+  trace,
+  wrapMiddleware,
+  nerveErrorHandler,
+  traceQuery,
+  instrumentPg,
+  instrumentPrisma,
+  instrumentSqlite,
+  instrumentDrizzle,
+  ignoreSourceFile,
+  getActiveTraceId,
+  onNerveEvent,
+  analyzeTrace,
+  normalizeQuery,
+  TraceStore,
+  startNerve,
+  stopNerve,
+  getUiDir,
+  NERVE_VERSION,
+};
+
+export type { NerveRequest, NerveResponse, NerveNext } from './adapters/express';
+export type { NerveServerHandle, StartNerveServerOptions } from './server';
+export type * from '@nerve-xray/shared';
