@@ -28,6 +28,7 @@ export function TraceFeed() {
   const setSearch = useTraceStore((s) => s.setSearch);
   const setAnomaliesOnly = useTraceStore((s) => s.setAnomaliesOnly);
   const selectTrace = useTraceStore((s) => s.selectTrace);
+  const hasDemo = useTraceStore((s) => s.demoEndpoints.length > 0);
   const [copiedAll, setCopiedAll] = useState(false);
 
   const uniqueIssues = collectUniqueIssues(traces);
@@ -274,13 +275,15 @@ export function TraceFeed() {
               </p>
               <p className="text-[11px] text-zinc-500 leading-relaxed">
                 {traces.length === 0
-                  ? 'Send traffic to your instrumented server or trigger a scenario below.'
+                  ? hasDemo
+                    ? 'Send traffic to your instrumented server or trigger a scenario below.'
+                    : 'Send traffic to your Node.js server instrumented with Nerve.'
                   : 'Try clearing your search filter or toggling anomalies only.'}
               </p>
             </div>
             {traces.length === 0 && (
               <pre className="text-left font-mono text-[10px] text-zinc-400 bg-obsidian border border-line rounded-lg p-2.5 overflow-x-auto">
-                {'app.use(nerve())'}
+                {'app.use(nerve())\n// or: npx nerve-xray run -- node app.js'}
               </pre>
             )}
           </div>

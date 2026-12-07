@@ -1,6 +1,6 @@
 {
   "name": "nerve-demo-app",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Self-contained Express playground app for Nerve (nerve-xray)",
   "license": "MIT",
@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "express": "^5.3.0",
-    "nerve-xray": "^0.1.0"
+    "nerve-xray": "^2.0.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

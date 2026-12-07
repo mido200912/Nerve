@@ -1,8 +1,23 @@
 {
   "name": "nerve-xray",
-  "version": "0.1.0",
-  "description": "Live Runtime X-Ray for Node.js & TypeScript",
+  "version": "2.0.0",
+  "description": "Live Runtime X-Ray & AI-Native Performance Instrument for Node.js & TypeScript",
   "license": "MIT",
+  "keywords": [
+    "nodejs",
+    "typescript",
+    "apm",
+    "tracing",
+    "devtools",
+    "mcp",
+    "express",
+    "nextjs",
+    "n-plus-one",
+    "performance"
+  ],
+  "bin": {
+    "nerve-xray": "./dist/bin.js"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -15,8 +30,13 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18.18"
   },
@@ -27,7 +47,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@nerve-xray/shared": "^0.1.0",
+    "@nerve-xray/shared": "^2.0.0",
     "ws": "^8.23.1"
   },
   "devDependencies": {

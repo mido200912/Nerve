@@ -1,8 +1,11 @@
 {
   "name": "@nerve-xray/cli",
-  "version": "0.1.0",
-  "description": "CLI for Nerve (nerve-xray)",
+  "version": "2.0.0",
+  "description": "CLI wrapper for Nerve (nerve-xray)",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "nerve-xray": "./dist/index.js"
   },
@@ -19,6 +22,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "nerve-xray": "^0.1.0"
+    "nerve-xray": "^2.0.0"
   }
 }

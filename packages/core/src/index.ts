@@ -13,9 +13,11 @@ import {
   instrumentSqlite,
   traceQuery,
 } from './collectors/db';
+import { runCli } from './cli';
 import { buildFallbackUri, openInEditor } from './editor';
 import { getActiveTraceId } from './context';
 import { onNerveEvent } from './events';
+import { runMcpBridge } from './mcp/bridge';
 import { getMcpInfo, handleMcpRequest, MCP_TOOLS } from './mcp/server';
 import { getCurrentRuntimeHealth } from './monitors/runtime';
 import { computeTraceDiff, replayTrace } from './replay';
@@ -61,6 +63,8 @@ export {
   handleMcpRequest,
   getMcpInfo,
   MCP_TOOLS,
+  runCli,
+  runMcpBridge,
   NERVE_VERSION,
 };
 

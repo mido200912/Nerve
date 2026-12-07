@@ -222,6 +222,8 @@ export function CircuitGraph({
   trace: Trace | null;
   isLive: boolean;
 }) {
+  const hasDemo = useTraceStore((s) => s.demoEndpoints.length > 0);
+
   if (!trace) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-obsidian relative overflow-hidden">
@@ -232,14 +234,21 @@ export function CircuitGraph({
             backgroundSize: '22px 22px',
           }}
         />
-        <div className="relative z-10 text-center space-y-2.5 max-w-sm px-6">
+        <div className="relative z-10 text-center space-y-2.5 max-w-md px-6">
           <div className="w-11 h-11 rounded-2xl bg-charcoal border border-line mx-auto flex items-center justify-center text-zinc-400">
             <Radio className="w-5 h-5" strokeWidth={1.5} />
           </div>
           <h2 className="text-sm font-medium text-zinc-200">Waiting for signal</h2>
           <p className="text-xs text-zinc-500 leading-relaxed">
-            Fire a scenario from the bar below or send an HTTP request to your instrumented backend to illuminate the live execution circuit.
+            {hasDemo
+              ? 'Fire a scenario from the bar below or send an HTTP request to your instrumented backend to illuminate the live execution circuit.'
+              : 'Send an HTTP request to your instrumented Node.js backend to illuminate the live execution circuit in real time.'}
           </p>
+          {!hasDemo && (
+            <pre className="font-mono text-[11px] text-zinc-400 bg-charcoal/80 border border-line rounded-lg px-3 py-2 inline-block">
+              npx nerve-xray run -- npm run dev
+            </pre>
+          )}
         </div>
       </div>
     );

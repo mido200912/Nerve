@@ -1,8 +1,16 @@
 {
   "name": "@nerve-xray/shared",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "description": "Shared TypeScript contracts for Nerve (nerve-xray)",
   "license": "MIT",
+  "keywords": [
+    "nerve-xray",
+    "tracing",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [

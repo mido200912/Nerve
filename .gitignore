@@ -5,3 +5,5 @@ coverage/
 .vite/
 .DS_Store
 *.log
+packages/core/README.md
+packages/core/LICENSE
