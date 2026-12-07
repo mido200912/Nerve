@@ -195,7 +195,7 @@ export function TraceFeed() {
                     return (
                       <span
                         key={a.id}
-                        className={`font-mono text-[10px] px-1.5 py-0.2 rounded border ${
+                        className={`font-mono text-[10px] px-1.5 py-px rounded border ${
                           aTone === 'critical'
                             ? 'text-red-300 bg-crimson/15 border-crimson/40'
                             : 'text-amber-300 bg-amber-500/10 border-amber-500/30'

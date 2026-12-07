@@ -229,11 +229,11 @@ export function WaterfallView({ trace }: { trace: Trace | null }) {
                   className="relative w-full h-3.5 flex items-center"
                 >
                   <div
-                    className={`h-3.5 rounded-sm transition-transform duration-300 origin-left ${barClass}`}
+                    className={`h-3.5 rounded-sm animate-bar-grow origin-left ${barClass}`}
                     style={{
                       marginLeft: `${leftPct}%`,
                       width: `${widthPct}%`,
-                      transitionDelay: `${Math.round(span.startTime * scale)}ms`,
+                      animationDelay: `${Math.round(span.startTime * scale)}ms`,
                     }}
                   />
                 </div>

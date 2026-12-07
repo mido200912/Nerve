@@ -182,7 +182,10 @@ export function ignoreSourceFile(file: string): void {
 
 function selectSourceFromStack(stack: string): SourceLocation | undefined {
   const state = getStackState();
-  const internalDirs = [normalizeFilePath(__dirname)];
+  const dir = normalizeFilePath(__dirname);
+  const internalDirs = dir.endsWith('/dist')
+    ? [dir, `${dir.slice(0, -5)}/src`]
+    : [dir];
   const frames = parseStackFrames(stack);
   for (const frame of frames) {
     if (isInternalFrame(frame.filePath, internalDirs, state.ignoreFiles, state.stackIgnore)) {

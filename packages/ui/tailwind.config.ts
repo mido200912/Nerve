@@ -37,12 +37,17 @@ const config: Config = {
           '0%': { opacity: '0', transform: 'translateX(16px)' },
           '100%': { opacity: '1', transform: 'translateX(0)' },
         },
+        'bar-grow': {
+          '0%': { transform: 'scaleX(0)', opacity: '0.4' },
+          '100%': { transform: 'scaleX(1)', opacity: '1' },
+        },
       },
       animation: {
         'feed-in': 'feed-in 180ms ease-out',
         ignite: 'ignite 360ms ease-out both',
         'ping-soft': 'ping-soft 1.8s ease-in-out infinite',
         'drawer-in': 'drawer-in 180ms ease-out',
+        'bar-grow': 'bar-grow 420ms ease-out both',
       },
     },
   },
