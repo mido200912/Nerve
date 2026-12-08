@@ -185,9 +185,10 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
             className="font-display font-semibold leading-[0.98] tracking-tightest text-ink"
             style={{ fontSize: 'clamp(2.65rem, 5.6vw, 4.9rem)' }}
           >
-            Trace backend requests live.
+            Your backend has a{' '}
+            <span className="font-serif font-normal italic text-crimson">pulse.</span>
             <span className="block text-ink-muted">
-              Catch N+1 queries and stalls locally.
+              Most tools only show the autopsy.
             </span>
           </h1>
         </div>
