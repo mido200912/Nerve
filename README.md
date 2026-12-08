@@ -1,12 +1,15 @@
 # Nerve (`nerve-xray`)
 
 [![npm version](https://img.shields.io/badge/npm-nerve--xray%20v2.1.0-09090B?style=flat-square&logo=npm)](https://www.npmjs.com/package/nerve-xray)
+[![website](https://img.shields.io/badge/website-nerve--v1.vercel.app-D91E36?style=flat-square)](https://nerve-v1.vercel.app)
 [![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](./LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.18-FAFAFA?style=flat-square)](https://nodejs.org/)
 [![typescript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)](./tsconfig.base.json)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-27272A?style=flat-square)](./CONTRIBUTING.md)
 
-> **Live Runtime X-Ray & AI-Native Performance Instrument for Node.js & TypeScript.** Watch your backend's nervous system fire in real time, catch N+1 queries, async waterfalls, and event-loop stalls automatically, let your AI coding agent fix and verify them over MCP, and jump straight to the offending line in your IDE.
+> **Live Runtime X-Ray & AI-Native Performance Instrument for Node.js, TypeScript, and Any OTLP/HTTP Backend.** Watch your backend's nervous system fire in real time, catch N+1 queries, async waterfalls, and event-loop stalls automatically, let your AI coding agent fix and verify them over MCP, and jump straight to the offending line in your IDE.
+>
+> Live site & interactive showcase: **[nerve-v1.vercel.app](https://nerve-v1.vercel.app)**
 
 ---
 
@@ -15,6 +18,8 @@
 - [Why Nerve?](#why-nerve)
 - [Core Capabilities](#core-capabilities)
 - [Quickstart (Zero-Code or 2-Line Middleware)](#quickstart-zero-code-or-2-line-middleware)
+- [Universal Multi-Language Support (v2.1)](#universal-multi-language-support-v21)
+- [CI Performance Gate & Trace Snapshots](#ci-performance-gate--trace-snapshots)
 - [Automated Anomaly Detection (7 Detectors)](#automated-anomaly-detection-7-detectors)
 - [Dashboard Views & Developer Workflows](#dashboard-views--developer-workflows)
 - [Embedded MCP Server (AI Self-Healing Loop)](#embedded-mcp-server-ai-self-healing-loop)
@@ -38,13 +43,16 @@ Traditional APM tools require cloud accounts, Docker sidecars, OpenTelemetry col
 ## Core Capabilities
 
 - **Zero-Code Preload Runner (`npx nerve-xray run -- <command>`):** Auto-instruments Express, Fastify, Koa, Hono, Next.js, raw `node:http`/`https`, `globalThis.fetch`, `pg`, `mysql2`, `ioredis`, and `mongoose` using an ESM/CJS preload hook without modifying application code.
+- **Universal OTLP/HTTP Receiver (`npx nerve-xray listen`):** Embedded `POST /v1/traces` ingest endpoint on port `4319` for **Python, Go, Rust, Java, .NET, PHP, and Ruby** OpenTelemetry SDKs — full N+1, Waterfall, Slow Span, and MCP triage with zero Docker or Jaeger sidecars.
+- **Transparent Zero-SDK HTTP Proxy (`npx nerve-xray proxy`):** Reverse-proxies any local HTTP server (`--target http://127.0.0.1:8000`) to capture live requests and enable 1-click Replay & Diff with zero libraries installed.
+- **CI / Pre-Push Performance Gate (`npx nerve-xray check`):** Runs any test or verification script under Nerve instrumentation and exits with code `1` if `critical` (or `warning`) runtime anomalies are detected.
 - **Live Circuit Board, Waterfall & Route Stats UI:** Real-time WebSocket-streamed execution DAG (`@xyflow/react` + Dagre) with animated SVG signal pulses, sequential vs. parallel Waterfall Timeline, and per-endpoint `p50` / `p95` / error-rate analytics (`Route Stats`).
 - **7 Automated Anomaly Detectors:** Catches `N_PLUS_ONE`, `WATERFALL`, `SLOW_SPAN`, `DUPLICATE_FETCH`, `UNHANDLED_ERROR`, `EVENT_LOOP_BLOCK`, and `MEMORY_SPIKE` on every completed request.
 - **Embedded MCP Server (6 Tools):** Speaks JSON-RPC 2.0 over both HTTP (`POST /mcp`) and `stdio` (`nerve-xray mcp`) with ready-to-copy configs for **Google Antigravity**, **OpenCode**, **Claude Code**, **Gemini CLI**, **Cursor**, and **Windsurf**.
 - **1-Click Request Replay & Before/After Diff:** Re-fires captured local requests (`POST /api/traces/:id/replay`) and displays exact latency deltas, DB query count deltas, and resolved anomalies.
 - **Bulk & Single AI Fix Prompts:** Copy a surgical debugging prompt for a single anomaly—or click **Copy All Issues** to deduplicate, rank, and export every detected error/bottleneck across all buffered traces in one Markdown brief.
 - **Hybrid 7-IDE Deep Opener:** Jumps directly to `file:line:col` in **Antigravity**, **VS Code**, **Cursor**, **Windsurf**, **Zed**, **WebStorm**, or a **Custom Command** via safe `spawn(..., { shell: false })` with automatic protocol URI fallback.
-- **Shareable Trace Export / Import:** Export captured traces as redacted JSON and load them into any Nerve dashboard instance for debugging or issue reproduction.
+- **Shareable `.nerve.json` Trace Snapshots:** Export redacted traces (`GET /api/export`) and import them into any Nerve instance (`POST /api/import`) for PR reviews and reproducible issue reports.
 
 ---
 
@@ -259,22 +267,64 @@ nerve-xray --version                                             # Print version
 
 ### Universal Multi-Language Support (v2.1)
 
-Point any OpenTelemetry SDK (Python FastAPI/Django, Go Gin/Fiber, Rust Axum, Java Spring, .NET, PHP Laravel, Ruby) straight at Nerve with zero Docker or Jaeger containers:
+Nerve works across **Python, Go, Rust, Java, .NET, PHP, Ruby, and Node.js** via two zero-Docker paths:
+
+#### 1. Built-In OTLP/HTTP Receiver (`nerve-xray listen`)
+
+Start Nerve as a standalone local receiver (`POST http://127.0.0.1:4319/v1/traces`) + Dashboard + MCP server, then point any OpenTelemetry SDK at port `4319`:
 
 ```bash
 npx nerve-xray listen --port 4319
-# In your app environment:
-# OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
-# OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 ```
 
-Or wrap any HTTP server with **zero SDKs** via the transparent proxy (`POST` / `GET` capture + 1-click Replay & Diff):
+```bash
+# Python (FastAPI / Django / Flask)
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319 OTEL_EXPORTER_OTLP_PROTOCOL=http/json opentelemetry-instrument uvicorn main:app
+
+# Go / Rust / Java / .NET / PHP / Ruby
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+```
+
+Incoming OTLP resource spans (`db.statement` / `db.query.text`, `http.request.method` / `url.full`, `code.filepath` / `code.lineno`, exception events) are normalized with secrets redacted and passed straight through `analyzeTrace(...)` for **N+1**, **Waterfall**, **Slow Span**, and **Unhandled Error** detection + IDE / MCP jump.
+
+#### 2. Transparent Zero-SDK HTTP Proxy (`nerve-xray proxy`)
+
+If your backend uses no tracing SDKs at all (compiled Go/Rust binary, legacy PHP, etc.), place Nerve in front of it:
 
 ```bash
 npx nerve-xray proxy --target http://127.0.0.1:8000 --listen 4320 --port 4319
+# Send traffic to http://127.0.0.1:4320 and open http://localhost:4319
 ```
 
-Export or import `.nerve.json` trace snapshots for PR reviews & bug reports via `GET /api/export` and `POST /api/import`, or fail CI automatically on regressions via `npx nerve-xray check -- npm test`.
+Every proxied request captures latency, status, redacted headers/queries, and a live `ReplaySnapshot` so 1-click **Replay & Verify** (`TraceDiff`) works out of the box.
+
+---
+
+## CI Performance Gate & Trace Snapshots
+
+### Fail CI on Regressions (`nerve-xray check`)
+
+Wrap integration tests or smoke scripts in CI / pre-push hooks to fail automatically when a new `critical` (or `warning`) runtime anomaly appears:
+
+```bash
+npx nerve-xray check --fail-on critical -- npm test
+# Also supports --fail-on warning for stricter checks
+```
+
+When anomalies fire, `nerve-xray check` prints the route, latency, severity, and exact `file:line` origin, then exits `1`.
+
+### Export & Import `.nerve.json` Snapshots
+
+Export redacted traces (`nerve-snapshot/v1`) for PR reviews or GitHub issues, and import them into any running Nerve dashboard:
+
+```bash
+# Export snapshot
+curl -s http://127.0.0.1:4319/api/export -o session.nerve.json
+
+# Import snapshot into another Nerve instance
+curl -s -X POST http://127.0.0.1:4319/api/import -H "Content-Type: application/json" --data-binary @session.nerve.json
+```
 
 ---
 
@@ -283,21 +333,23 @@ Export or import `.nerve.json` trace snapshots for PR reviews & bug reports via 
 ```mermaid
 flowchart LR
   Req["HTTP / Preload / Next.js / Task"] --> ALS["AsyncLocalStorage + perf_hooks Monitor"]
+  OTLP["OTLP/HTTP (POST /v1/traces) — Python / Go / Rust / Java"] --> Analyzer["Anomaly Analyzer (7 Detectors) + Route Stats"]
+  Proxy["Transparent HTTP Proxy (:4320)"] --> Analyzer
   ALS --> Fetch["fetch / http-out Collector"]
   ALS --> DB["DB Collectors (pg / Prisma / SQLite / mysql2 / ioredis / mongoose)"]
   ALS --> Stack["Cross-Platform V8 Stack Extractor"]
   ALS --> Redact["Secret & PII Redactor"]
   Redact --> Bus["nerveBus Event Stream"]
-  ALS --> Analyzer["Anomaly Analyzer (7 Detectors) + Route Stats"]
+  ALS --> Analyzer
   Analyzer --> Ring["In-Memory Ring Buffer + Server-Only Replay Snapshots"]
-  Bus --> WS["Embedded HTTP + WS + Replay + Editor + MCP Server (:4319)"]
+  Bus --> WS["Embedded HTTP + WS + Replay + OTLP + Snapshot + MCP Server (:4319)"]
   Ring --> WS
   WS --> UI["React Flow Circuit Board, Waterfall, Route Stats & AI Hub"]
 ```
 
-- **Sensitive Data Redaction:** Keys matching `/authorization|cookie|set-cookie|token|secret|password|passwd|api[-_]?key|credit/i` are masked with `[REDACTED]` across headers, query parameters, URLs, span attributes, and deep DB args before buffering or WebSocket broadcast.
+- **Sensitive Data Redaction:** Keys matching `/authorization|cookie|set-cookie|token|secret|password|passwd|api[-_]?key|credit/i` are masked with `[REDACTED]` across headers, query parameters, URLs, span attributes, OTLP attributes, and deep DB args before buffering or WebSocket broadcast.
 - **Server-Only Replay Snapshots:** Raw local replay headers remain strictly in server memory (`TraceStore`) and are never transmitted to the browser UI.
-- **Loopback & Path Sandboxing:** Server binds to `127.0.0.1`, validates `Host` and `Origin` against local loopback hostnames on `WS`, `DELETE`, `POST /api/*`, and `POST /mcp`, blocks static path traversal, restricts editor launch and `nerve_read_span_source` inside `projectRoot`, launches editors with `spawn(..., { shell: false })`, and disables itself automatically when `NODE_ENV === 'production'`.
+- **Loopback & Path Sandboxing:** Server binds to `127.0.0.1`, validates `Host` and `Origin` against local loopback hostnames on `WS`, `DELETE`, `POST /api/*`, `POST /v1/traces`, and `POST /mcp`, blocks static path traversal, restricts editor launch and `nerve_read_span_source` inside `projectRoot`, launches editors with `spawn(..., { shell: false })`, and disables itself automatically when `NODE_ENV === 'production'`.
 
 ---
 
@@ -314,8 +366,10 @@ Workspace commands:
 
 ```bash
 npm run dev       # Vite HMR UI (:5173) + Demo API (:3030) + Nerve server (:4319)
+npm run web:dev   # Run flagship landing page locally (website/)
+npm run web:build # Typecheck & build landing page into website/dist/
 npm run build     # Builds shared -> ui (into core/dist/ui) -> core -> cli
-npm run typecheck # Strict TypeScript check across all 5 workspaces
+npm run typecheck # Strict TypeScript check across all workspaces
 npm test          # Runs Vitest suites (core + ui)
 npm run smoke     # End-to-end verification (6 demo scenarios, replay, MCP, preload)
 npm run doctor    # Runtime diagnostics
@@ -328,9 +382,10 @@ Nerve/
 ├── .github/             # CI workflow + issue templates
 ├── packages/
 │   ├── shared/          # @nerve-xray/shared — TypeScript contracts
-│   ├── core/            # nerve-xray — Standalone npm package, CLI, preload, MCP, server
+│   ├── core/            # nerve-xray — Standalone npm package, CLI, preload, OTLP, proxy, MCP, server
 │   ├── ui/              # @nerve-xray/ui — Vite + React + Tailwind + React Flow UI
 │   └── cli/             # @nerve-xray/cli — Monorepo CLI wrapper
+├── website/             # Interactive landing page (https://nerve-v1.vercel.app)
 └── examples/
     └── demo-app/        # 6-scenario Express + mock DB/API playground
 ```

@@ -2,6 +2,15 @@
 
 All notable changes to **Nerve (`nerve-xray`)** are documented in this file.
 
+## [2.1.0] - 2026-12-09
+
+### Added
+- **Universal OTLP/HTTP Receiver (`POST /v1/traces`, `nerve-xray listen`):** Ingests OpenTelemetry JSON traces from Python, Go, Rust, Java, .NET, PHP, and Ruby backends with zero Docker/Collector dependencies, mapping SQL/HTTP conventions, exception events, and `code.filepath:code.lineno` into Nerve's analyzer and MCP tools.
+- **Transparent Zero-SDK HTTP Proxy (`nerve-xray proxy --target <url>`):** Local reverse proxy capturing latency, status codes, redacted headers/queries, and proxy-routed `ReplaySnapshot`s for 1-click Replay & Diff on any backend stack.
+- **CI / Pre-Push Performance Gate (`nerve-xray check --fail-on critical|warning -- <cmd>`):** Runs any test or verification suite under Nerve instrumentation and fails CI with route/file diagnostics when critical/warning anomalies occur.
+- **Snapshot Export & Import Endpoints (`GET /api/export`, `POST /api/import`):** Shareable redacted `.nerve.json` (`nerve-snapshot/v1`) trace exports across Nerve dashboard instances.
+- **Interactive Landing Page (`website/`):** Built with React, Vite, Shiki, HTML5 Canvas topologies, Optical Route X-Ray Lens, Dark/Light themes, and `⌘K` command bar (`https://nerve-v1.vercel.app`).
+
 ## [2.0.0] - 2026-12-08
 
 ### Added
