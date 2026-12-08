@@ -1,9 +1,11 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import type { NerveConfig } from '@nerve-xray/shared';
 import { DEFAULT_SLOW_THRESHOLD_MS } from './analyzer';
 import { installFetchCollector } from './collectors/fetch';
 import { installHttpCollector } from './collectors/http';
 import { configureContextHooks } from './context';
+import { onNerveEvent } from './events';
 import { startNerveServer, type NerveServerHandle } from './server';
 import { configureStack } from './stack';
 import { TraceStore } from './store';
@@ -145,13 +147,25 @@ export function ensureRuntime(config?: NerveConfig): NerveRuntime {
   g[RUNTIME_KEY] = runtime;
 
   if (resolved.enabled) {
+    const checkFile = process.env.NERVE_CHECK_FILE;
+    if (checkFile) {
+      onNerveEvent((msg) => {
+        if (msg.type === 'TRACE_COMPLETE') {
+          try {
+            fs.appendFileSync(checkFile, `${JSON.stringify(msg.trace)}\n`, 'utf8');
+          } catch {
+            // fail-safe
+          }
+        }
+      });
+    }
     if (resolved.captureFetch) {
       installFetchCollector();
     }
     if (resolved.captureHttp) {
       installHttpCollector();
     }
-    if (resolved.server) {
+    if (resolved.server && !checkFile) {
       runtime.serverPromise = startNerveServer({
         port: resolved.port,
         host: resolved.host,

@@ -20,9 +20,11 @@ import { onNerveEvent } from './events';
 import { runMcpBridge } from './mcp/bridge';
 import { getMcpInfo, handleMcpRequest, MCP_TOOLS } from './mcp/server';
 import { getCurrentRuntimeHealth } from './monitors/runtime';
+import { ingestOtlpTraces } from './otlp';
+import { startNerveProxy } from './proxy';
 import { computeTraceDiff, replayTrace } from './replay';
 import { startNerve, stopNerve } from './runtime';
-import { getUiDir } from './server';
+import { getUiDir, startNerveServer } from './server';
 import { ignoreSourceFile } from './stack';
 import { computeRouteStats } from './stats';
 import { TraceStore } from './store';
@@ -55,6 +57,9 @@ export {
   TraceStore,
   startNerve,
   stopNerve,
+  startNerveServer,
+  startNerveProxy,
+  ingestOtlpTraces,
   getUiDir,
   computeTraceDiff,
   computeRouteStats,
@@ -72,5 +77,6 @@ export {
 
 export type { NerveRequest, NerveResponse, NerveNext } from './adapters/express';
 export type { NerveServerHandle, StartNerveServerOptions } from './server';
+export type { NerveProxyHandle, StartNerveProxyOptions } from './proxy';
 export type { RouteStat, RouteStatsSort } from './stats';
 export type * from '@nerve-xray/shared';

@@ -2,10 +2,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { Trace } from '@nerve-xray/shared';
 import { runMcpBridge } from './mcp/bridge';
-import { getUiDir } from './server';
+import { startNerveProxy } from './proxy';
+import { getUiDir, startNerveServer } from './server';
+import { TraceStore } from './store';
 import { NERVE_VERSION } from './version';
 
 function printHelp(): void {
@@ -14,18 +18,32 @@ function printHelp(): void {
       `nerve-xray v${NERVE_VERSION}`,
       '',
       'Usage:',
-      '  nerve-xray run [--port <n>] [--open] -- <cmd> [args...]   Zero-code X-Ray preload runner',
-      '  nerve-xray mcp [--port <n>]                               Start stdio MCP bridge for AI agents',
-      '  nerve-xray demo [--port <n>] [--open]                     Start the interactive demo app (repo only)',
-      '  nerve-xray doctor [--port <n>]                            Verify Node, ALS, UI bundle, preload, and ports',
-      '  nerve-xray --version                                      Print CLI version',
-      '  nerve-xray help                                           Show this help message',
+      '  nerve-xray run [--port <n>] [--open] -- <cmd> [args...]        Zero-code Node/TS X-Ray preload runner',
+      '  nerve-xray listen [--port <n>] [--open]                         Standalone OTLP + MCP + UI server (Python, Go, Rust, Java, PHP, .NET)',
+      '  nerve-xray proxy --target <url> [--listen <n>] [--port <n>]     Zero-SDK transparent HTTP proxy for any backend language',
+      '  nerve-xray check [--fail-on critical|warning] -- <cmd>          Run suite & fail CI if runtime anomalies fire',
+      '  nerve-xray mcp [--port <n>]                                     Start stdio MCP bridge for AI agents',
+      '  nerve-xray demo [--port <n>] [--open]                           Start the interactive demo app (repo only)',
+      '  nerve-xray doctor [--port <n>]                                  Verify Node, ALS, UI bundle, preload, and ports',
+      '  nerve-xray --version                                            Print CLI version',
+      '  nerve-xray help                                                 Show this help message',
     ].join('\n'),
   );
 }
 
-function parseFlags(args: string[]): { port?: string; open: boolean } {
+interface ParsedFlags {
+  port?: string;
+  listen?: string;
+  target?: string;
+  failOn: 'critical' | 'warning';
+  open: boolean;
+}
+
+function parseFlags(args: string[]): ParsedFlags {
   let port: string | undefined;
+  let listen: string | undefined;
+  let target: string | undefined;
+  let failOn: 'critical' | 'warning' = 'critical';
   let open = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -36,9 +54,24 @@ function parseFlags(args: string[]): { port?: string; open: boolean } {
       i += 1;
     } else if (arg && arg.startsWith('--port=')) {
       port = arg.slice('--port='.length);
+    } else if (arg === '--listen' && args[i + 1]) {
+      listen = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--listen=')) {
+      listen = arg.slice('--listen='.length);
+    } else if (arg === '--target' && args[i + 1]) {
+      target = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--target=')) {
+      target = arg.slice('--target='.length);
+    } else if (arg === '--fail-on' && args[i + 1]) {
+      failOn = args[i + 1] === 'warning' ? 'warning' : 'critical';
+      i += 1;
+    } else if (arg && arg.startsWith('--fail-on=')) {
+      failOn = arg.slice('--fail-on='.length) === 'warning' ? 'warning' : 'critical';
     }
   }
-  return { port, open };
+  return { port, listen, target, failOn, open };
 }
 
 function resolvePreloadPath(): string {
@@ -368,6 +401,230 @@ async function runDoctor(args: string[]): Promise<void> {
   }
 }
 
+async function runListen(args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  const requestedPort = Number(flags.port ?? process.env.NERVE_PORT ?? 4319);
+  const store = new TraceStore(300);
+
+  const handle = await startNerveServer({
+    port: Number.isFinite(requestedPort) && requestedPort > 0 ? requestedPort : 4319,
+    host: '127.0.0.1',
+    store,
+    getInit: () => ({
+      traces: store.list(),
+      projectRoot: process.cwd(),
+    }),
+  });
+
+  if (!handle) {
+    console.error('Failed to start Nerve OTLP listener.');
+    process.exit(1);
+  }
+
+  console.log('');
+  console.log(`  NERVE  universal OTLP + MCP listener  v${NERVE_VERSION}`);
+  console.log(`  Dashboard     ${handle.url}`);
+  console.log(`  OTLP HTTP     http://127.0.0.1:${handle.port}/v1/traces`);
+  console.log(`  HTTP MCP      http://127.0.0.1:${handle.port}/mcp`);
+  console.log('');
+  console.log('  Connect any language (Python, Go, Rust, Java, PHP, .NET):');
+  console.log(`    OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:${handle.port}`);
+  console.log('    OTEL_EXPORTER_OTLP_PROTOCOL=http/json');
+  console.log('');
+
+  const keepAlive = setInterval(() => {}, 60_000);
+  const shutdown = async () => {
+    clearInterval(keepAlive);
+    await handle.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+async function runProxyCmd(args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  const targetUrl = flags.target;
+  if (!targetUrl) {
+    console.error('Missing --target <url>. Example: nerve-xray proxy --target http://127.0.0.1:8000');
+    process.exit(1);
+  }
+
+  try {
+    new URL(targetUrl);
+  } catch {
+    console.error(`Invalid --target URL: ${targetUrl}`);
+    process.exit(1);
+  }
+
+  const listenPort = Number(flags.listen ?? 4320);
+  const dashboardPort = Number(flags.port ?? process.env.NERVE_PORT ?? 4319);
+
+  const proxy = await startNerveProxy({
+    targetUrl,
+    listenPort: Number.isFinite(listenPort) && listenPort > 0 ? listenPort : 4320,
+    dashboardPort: Number.isFinite(dashboardPort) && dashboardPort > 0 ? dashboardPort : 4319,
+    projectRoot: process.cwd(),
+  });
+
+  console.log('');
+  console.log(`  NERVE  transparent HTTP proxy  v${NERVE_VERSION}`);
+  console.log(`  Proxy Listen  ${proxy.proxyUrl} -> ${proxy.targetUrl}`);
+  if (proxy.dashboardUrl) {
+    console.log(`  Dashboard     ${proxy.dashboardUrl}`);
+  }
+  console.log('');
+
+  const keepAlive = setInterval(() => {}, 60_000);
+  const shutdown = async () => {
+    clearInterval(keepAlive);
+    await proxy.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+async function runCheckCmd(rawArgs: string[]): Promise<void> {
+  const sepIdx = rawArgs.indexOf('--');
+  let flagArgs: string[];
+  let cmdParts: string[];
+
+  if (sepIdx >= 0) {
+    flagArgs = rawArgs.slice(0, sepIdx);
+    cmdParts = rawArgs.slice(sepIdx + 1);
+  } else {
+    let splitAt = 0;
+    while (splitAt < rawArgs.length) {
+      const tok = rawArgs[splitAt]!;
+      if (tok === '--open') {
+        splitAt += 1;
+      } else if (tok === '--port' || tok === '--fail-on') {
+        splitAt += 2;
+      } else if (tok.startsWith('--port=') || tok.startsWith('--fail-on=')) {
+        splitAt += 1;
+      } else {
+        break;
+      }
+    }
+    flagArgs = rawArgs.slice(0, splitAt);
+    cmdParts = rawArgs.slice(splitAt);
+  }
+
+  if (cmdParts.length === 0) {
+    console.error('Missing target command. Example: nerve-xray check -- node test.js');
+    process.exit(1);
+  }
+
+  const flags = parseFlags(flagArgs);
+  const failOn = flags.failOn;
+  const checkFile = path.join(
+    os.tmpdir(),
+    `nerve-check-${process.pid}-${Date.now()}.jsonl`,
+  );
+
+  const store = new TraceStore(500);
+  const otlpPort = Number(flags.port ?? 0) || 4419;
+  const collectorHandle = await startNerveServer({
+    port: otlpPort,
+    host: '127.0.0.1',
+    store,
+    getInit: () => ({
+      traces: store.list(),
+      projectRoot: process.cwd(),
+    }),
+  });
+
+  const preloadPath = resolvePreloadPath();
+  const preloadUrl = pathToFileURL(preloadPath).href;
+  const existingNodeOpts = (process.env.NODE_OPTIONS ?? '').trim();
+  const importFlag = `--import=${preloadUrl}`;
+  const nextNodeOpts = existingNodeOpts ? `${existingNodeOpts} ${importFlag}` : importFlag;
+
+  const [cmd, ...cmdArgs] = cmdParts;
+  const target = resolveSpawnTarget(cmd!, cmdArgs);
+
+  const exitCode = await new Promise<number>((resolve) => {
+    const child = spawn(target.bin, target.args, {
+      cwd: process.cwd(),
+      stdio: 'inherit',
+      shell: false,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: nextNodeOpts,
+        NERVE_CHECK_FILE: checkFile,
+        ...(collectorHandle
+          ? {
+              OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${collectorHandle.port}`,
+              OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
+            }
+          : {}),
+      },
+    });
+    child.on('error', (err) => {
+      console.error(`Failed to launch "${cmd}": ${err.message}`);
+      resolve(1);
+    });
+    child.on('exit', (code) => resolve(code ?? 0));
+  });
+
+  const collected: Trace[] = [...store.list()];
+  try {
+    if (fs.existsSync(checkFile)) {
+      const lines = fs
+        .readFileSync(checkFile, 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => l.trim().length > 0);
+      for (const line of lines) {
+        try {
+          collected.push(JSON.parse(line) as Trace);
+        } catch {
+          // ignore malformed line
+        }
+      }
+      fs.unlinkSync(checkFile);
+    }
+  } catch {
+    // ignore cleanup issues
+  }
+
+  await collectorHandle?.close();
+
+  const findings = collected.flatMap((t) =>
+    t.anomalies.map((a) => ({ trace: t, anomaly: a })),
+  );
+  const failing = findings.filter(({ anomaly }) =>
+    failOn === 'warning' ? true : anomaly.severity === 'critical',
+  );
+
+  console.log('');
+  console.log(
+    `Nerve Check (v${NERVE_VERSION}) — ${collected.length} trace(s) inspected, ${findings.length} anomaly(ies), fail-on=${failOn}`,
+  );
+  if (findings.length > 0) {
+    console.log('-'.repeat(72));
+    for (const { trace, anomaly } of findings) {
+      const loc = anomaly.source?.displayPath
+        ? ` @ ${anomaly.source.displayPath}:${anomaly.source.line}`
+        : '';
+      console.log(
+        `  [${anomaly.severity.toUpperCase()}] ${anomaly.type} — ${trace.method} ${trace.route} (${trace.durationMs}ms)${loc}`,
+      );
+    }
+  }
+  console.log('');
+
+  if (exitCode !== 0) {
+    process.exit(exitCode);
+  }
+  if (failing.length > 0) {
+    console.error(
+      `Nerve Check failed: ${failing.length} ${failOn === 'warning' ? 'warning/critical' : 'critical'} runtime anomaly(ies) detected.`,
+    );
+    process.exit(1);
+  }
+}
+
 export async function runCli(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
 
@@ -383,6 +640,21 @@ export async function runCli(argv: string[]): Promise<void> {
 
   if (cmd === 'run') {
     runZeroCode(rest);
+    return;
+  }
+
+  if (cmd === 'listen') {
+    await runListen(rest);
+    return;
+  }
+
+  if (cmd === 'proxy') {
+    await runProxyCmd(rest);
+    return;
+  }
+
+  if (cmd === 'check') {
+    await runCheckCmd(rest);
     return;
   }
 

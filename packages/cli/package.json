@@ -1,6 +1,6 @@
 {
   "name": "@nerve-xray/cli",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "CLI wrapper for Nerve (nerve-xray)",
   "license": "MIT",
   "homepage": "https://github.com/mido200912/Nerve#readme",
@@ -28,6 +28,6 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "nerve-xray": "^2.0.0"
+    "nerve-xray": "^2.1.0"
   }
 }

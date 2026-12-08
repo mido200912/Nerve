@@ -1,6 +1,6 @@
 {
   "name": "@nerve-xray/shared",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Shared TypeScript contracts for Nerve (nerve-xray)",
   "license": "MIT",
   "homepage": "https://github.com/mido200912/Nerve#readme",

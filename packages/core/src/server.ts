@@ -7,6 +7,7 @@ import { openInEditor } from './editor';
 import { emitNerve, onNerveEvent } from './events';
 import { getMcpInfo, handleMcpRequest } from './mcp/server';
 import { getCurrentRuntimeHealth } from './monitors/runtime';
+import { ingestOtlpTraces } from './otlp';
 import { replayTrace } from './replay';
 import type { TraceStore } from './store';
 import { NERVE_VERSION } from './version';
@@ -258,17 +259,123 @@ export async function startNerveServer(
           pathname = '/';
         }
 
-        if (method === 'GET' && pathname === '/__nerve/api/health') {
+        if (
+          method === 'GET' &&
+          (pathname === '/__nerve/api/health' || pathname === '/api/health')
+        ) {
+          const addr = server.address();
+          const activePort =
+            typeof addr === 'object' && addr ? addr.port : opts.port;
           sendJson(res, 200, {
             ok: true,
             version: NERVE_VERSION,
             traces: opts.store.size,
+            otlpEndpoint: `http://127.0.0.1:${activePort}/v1/traces`,
+            mcpEndpoint: `http://127.0.0.1:${activePort}/mcp`,
           });
           return;
         }
 
-        if (method === 'GET' && pathname === '/__nerve/api/traces') {
+        if (
+          method === 'GET' &&
+          (pathname === '/__nerve/api/traces' || pathname === '/api/traces')
+        ) {
           sendJson(res, 200, opts.store.list());
+          return;
+        }
+
+        if (
+          method === 'GET' &&
+          (pathname === '/api/export' || pathname === '/__nerve/api/export')
+        ) {
+          applySecurityHeaders(res);
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="nerve-traces.nerve.json"',
+            'Cache-Control': 'no-cache',
+          });
+          res.end(
+            JSON.stringify(
+              {
+                schema: 'nerve-snapshot/v1',
+                version: NERVE_VERSION,
+                exportedAt: Date.now(),
+                traces: opts.store.list(),
+              },
+              null,
+              2,
+            ),
+          );
+          return;
+        }
+
+        if (
+          method === 'POST' &&
+          (pathname === '/api/import' || pathname === '/__nerve/api/import')
+        ) {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          void readJsonBody(req, 4 * 1024 * 1024)
+            .then((raw) => {
+              const body =
+                raw && typeof raw === 'object'
+                  ? (raw as { traces?: unknown[] })
+                  : {};
+              const incoming = Array.isArray(body.traces) ? body.traces : [];
+              let imported = 0;
+              for (const item of incoming) {
+                if (!item || typeof item !== 'object') continue;
+                const t = item as Trace;
+                if (
+                  typeof t.id !== 'string' ||
+                  typeof t.method !== 'string' ||
+                  typeof t.route !== 'string' ||
+                  !Array.isArray(t.spans)
+                ) {
+                  continue;
+                }
+                opts.store.add(t);
+                emitNerve({ type: 'TRACE_COMPLETE', trace: t });
+                imported += 1;
+              }
+              sendJson(res, 200, { ok: true, imported });
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                ok: false,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
+          return;
+        }
+
+        if (
+          method === 'POST' &&
+          (pathname === '/v1/traces' || pathname === '/__nerve/v1/traces')
+        ) {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          void readJsonBody(req, 2 * 1024 * 1024)
+            .then((raw) => {
+              const traces = ingestOtlpTraces(raw, opts.getInit().projectRoot);
+              for (const trace of traces) {
+                opts.store.add(trace);
+                emitNerve({ type: 'TRACE_COMPLETE', trace });
+              }
+              sendJson(res, 200, {
+                partialSuccess: {},
+                ingestedTraces: traces.length,
+              });
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
           return;
         }
 

@@ -1,6 +1,6 @@
 # Nerve (`nerve-xray`)
 
-[![npm version](https://img.shields.io/badge/npm-nerve--xray%20v2.0.0-09090B?style=flat-square&logo=npm)](https://www.npmjs.com/package/nerve-xray)
+[![npm version](https://img.shields.io/badge/npm-nerve--xray%20v2.1.0-09090B?style=flat-square&logo=npm)](https://www.npmjs.com/package/nerve-xray)
 [![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](./LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.18-FAFAFA?style=flat-square)](https://nodejs.org/)
 [![typescript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square)](./tsconfig.base.json)
@@ -247,12 +247,34 @@ await trace('sync-billing-job', async () => {
 ## CLI Reference
 
 ```bash
-nerve-xray run [--port 4319] [--open] -- <command>   # Zero-code preload runner
-nerve-xray mcp [--port 4319]                         # Stdio MCP JSON-RPC bridge
-nerve-xray demo [--port 4319] [--open]               # Run 6-scenario playground (monorepo)
-nerve-xray doctor [--port 4319]                      # Verify Node, ALS, UI, preload & ports
-nerve-xray --version                                 # Print version
+nerve-xray run [--port 4319] [--open] -- <command>              # Zero-code Node/TS preload runner
+nerve-xray listen [--port 4319]                                  # Standalone OTLP/HTTP (:4319/v1/traces) + MCP + UI for Python, Go, Rust, Java, PHP, .NET
+nerve-xray proxy --target <url> [--listen 4320] [--port 4319]    # Zero-SDK transparent HTTP proxy for any language
+nerve-xray check [--fail-on critical|warning] -- <command>       # CI / pre-push performance gate
+nerve-xray mcp [--port 4319]                                     # Stdio MCP JSON-RPC bridge
+nerve-xray demo [--port 4319] [--open]                           # Run 6-scenario playground (monorepo)
+nerve-xray doctor [--port 4319]                                  # Verify Node, ALS, UI, preload & ports
+nerve-xray --version                                             # Print version
 ```
+
+### Universal Multi-Language Support (v2.1)
+
+Point any OpenTelemetry SDK (Python FastAPI/Django, Go Gin/Fiber, Rust Axum, Java Spring, .NET, PHP Laravel, Ruby) straight at Nerve with zero Docker or Jaeger containers:
+
+```bash
+npx nerve-xray listen --port 4319
+# In your app environment:
+# OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4319
+# OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+```
+
+Or wrap any HTTP server with **zero SDKs** via the transparent proxy (`POST` / `GET` capture + 1-click Replay & Diff):
+
+```bash
+npx nerve-xray proxy --target http://127.0.0.1:8000 --listen 4320 --port 4319
+```
+
+Export or import `.nerve.json` trace snapshots for PR reviews & bug reports via `GET /api/export` and `POST /api/import`, or fail CI automatically on regressions via `npx nerve-xray check -- npm test`.
 
 ---
 
