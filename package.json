@@ -32,7 +32,9 @@
     "smoke": "node scripts/smoke.mjs",
     "clean": "node scripts/clean.mjs",
     "release:dry": "node -e \"require('node:child_process').execSync('npm publish --dry-run',{cwd:'packages/core',stdio:'inherit'})\"",
-    "release": "node -e \"require('node:child_process').execSync('npm publish',{cwd:'packages/core',stdio:'inherit'})\""
+    "release": "node -e \"require('node:child_process').execSync('npm publish',{cwd:'packages/core',stdio:'inherit'})\"",
+    "web:dev": "npm --prefix website run dev",
+    "web:build": "npm --prefix website run build"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
