@@ -3,7 +3,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useXRay } from '../context/XRayContext';
 
 const NAV_LINKS = [
-  { href: '#xray-lens', label: 'Autopsy Lens' },
+  { href: '#xray-lens', label: 'Route X-Ray' },
   { href: '#detectors', label: 'Detectors' },
   { href: '#mcp-loop', label: 'MCP' },
   { href: '#specs', label: 'Specs' },

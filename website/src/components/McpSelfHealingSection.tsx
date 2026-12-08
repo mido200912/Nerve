@@ -45,11 +45,8 @@ export function McpSelfHealingSection() {
     <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-[740px]">
-          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald">
-            Chapter 04 · MCP Control Room &amp; IDE Jump
-          </div>
-          <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
-            Hand your AI agent live runtime truth, then verify its patch.
+          <h2 className="font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
+            Connect your editor and coding agent.
           </h2>
         </div>
 

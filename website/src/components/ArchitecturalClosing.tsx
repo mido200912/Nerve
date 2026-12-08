@@ -53,22 +53,22 @@ const SPEC_ROWS = [
 
 const INSTALL_COMMANDS = [
   {
-    id: 'demo',
-    label: 'Demo',
-    cmd: 'npx nerve-xray demo',
-    note: 'Boots seeded demo server + dashboard on http://localhost:4319',
-  },
-  {
     id: 'run',
     label: 'Zero-Code Wrap',
     cmd: 'npx nerve-xray run -- npm run dev',
-    note: 'Attaches zero-code ESM/CJS preload hooks to your existing backend',
+    note: 'Node.js ESM/CJS preload instrumentation on port 4319',
   },
   {
-    id: 'install',
-    label: 'Dev Dependency',
-    cmd: 'npm i -D nerve-xray',
-    note: 'Install locally when using app.use(nerve()) or npx nerve-xray doctor',
+    id: 'listen',
+    label: 'Any Language (OTLP)',
+    cmd: 'npx nerve-xray listen --port 4319',
+    note: 'Accepts OTLP/HTTP JSON traces from Python, Go, Rust, Java, and PHP',
+  },
+  {
+    id: 'demo',
+    label: 'Demo Playground',
+    cmd: 'npx nerve-xray demo',
+    note: 'Starts the seeded 6-scenario backend + dashboard on http://localhost:4319',
   },
 ] as const;
 
@@ -77,7 +77,7 @@ interface ArchitecturalClosingProps {
 }
 
 export function ArchitecturalClosing({ onOpenPalette }: ArchitecturalClosingProps) {
-  const [selectedCmdId, setSelectedCmdId] = useState<'demo' | 'run' | 'install'>('demo');
+  const [selectedCmdId, setSelectedCmdId] = useState<'run' | 'listen' | 'demo'>('run');
   const [copied, setCopied] = useState(false);
   const { toggleXRay, xrayEnabled } = useXRay();
 
@@ -98,11 +98,8 @@ export function ArchitecturalClosing({ onOpenPalette }: ArchitecturalClosingProp
     <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 pb-16 pt-20 sm:px-6 lg:px-10 lg:pt-28">
       {/* Before vs After Strip */}
       <div>
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-          Chapter 05 · Architecture &amp; Spec Sheet
-        </div>
-        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
-          Engineered like lab instrumentation. Zero external bloat.
+        <h2 className="font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
+          One dependency. Local by default.
         </h2>
 
         <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
@@ -153,17 +150,9 @@ export function ArchitecturalClosing({ onOpenPalette }: ArchitecturalClosingProp
         ))}
       </div>
 
-      {/* Monumental Heartbeat Closing Stage */}
+      {/* Closing Quickstart Panel */}
       <div className="specular-rim relative mt-20 overflow-hidden rounded-3xl bg-stage px-6 py-16 text-center sm:px-10 sm:py-24">
         <ClosingPulseCanvas />
-
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center font-display font-bold tracking-[-0.06em] text-ink/[0.03]"
-          style={{ fontSize: 'clamp(6rem, 22vw, 17rem)' }}
-        >
-          NERVE
-        </div>
 
         <div className="relative z-10 mx-auto max-w-[740px]">
           <div className="mx-auto mb-5 flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl ring-1 ring-hairline-strong">
@@ -243,7 +232,7 @@ export function ArchitecturalClosing({ onOpenPalette }: ArchitecturalClosingProp
               alt="Nerve logo"
               className="h-5 w-5 rounded object-cover ring-1 ring-hairline-strong"
             />
-            <span>NERVE // nerve-xray v2.1.0</span>
+            <span>nerve-xray v2.1.0</span>
           </span>
           <span className="text-ink-subtle">·</span>
           <span>MIT License</span>

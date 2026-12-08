@@ -244,16 +244,13 @@ export function OpticalXRayLens() {
     <div className="mx-auto max-w-[1280px] px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
       <div className="grid grid-cols-1 items-end gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7">
-          <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-crimson">
-            Chapter 02 · Code Autopsy Lens
-          </div>
-          <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
-            Normal TypeScript hides lethal bottlenecks.
+          <h2 className="font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
+            Inspect what runs inside a single route.
           </h2>
         </div>
         <p className="text-base leading-relaxed text-ink-muted lg:col-span-5">
-          Sweep the optical lens across <code className="font-mono text-xs text-ink">src/routes/orders.ts</code>{' '}
-          before and after applying an MCP patch to inspect exact runtime anatomy line by line.
+          Move the lens across <code className="font-mono text-xs text-ink">src/routes/orders.ts</code>{' '}
+          before and after applying an MCP patch to compare database queries, async spans, and loop lag.
         </p>
       </div>
 
@@ -463,7 +460,7 @@ export function OpticalXRayLens() {
                 />
 
                 <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/95 px-2.5 py-0.5 font-mono text-[10px] text-ink ring-1 ring-hairline-strong tabular-nums">
-                  {version === 'after' ? 'PATCHED' : 'AUTOPSY'} · ({coords.x}, {coords.y})
+                  {version === 'after' ? 'PATCHED' : 'X-RAY'} · ({coords.x}, {coords.y})
                 </div>
               </div>
             )}

@@ -48,26 +48,26 @@ export function App() {
             />
 
             <main className="relative z-10">
-              <XRaySection id="hero" spanId="SPAN_01 :: LIVE_PULSE_STAGE">
+              <XRaySection id="hero" spanId="hero">
                 <HeroStage
                   externalTrigger={externalTrigger}
                   onOpenPalette={() => setPaletteOpen(true)}
                 />
               </XRaySection>
 
-              <XRaySection id="xray-lens" spanId="SPAN_02 :: AUTOPSY_LENS">
+              <XRaySection id="xray-lens" spanId="route-xray">
                 <OpticalXRayLens />
               </XRaySection>
 
-              <XRaySection id="detectors" spanId="SPAN_03 :: OSCILLOSCOPE">
+              <XRaySection id="detectors" spanId="detectors">
                 <OscilloscopeSection />
               </XRaySection>
 
-              <XRaySection id="mcp-loop" spanId="SPAN_04 :: MCP_CONTROL_ROOM">
+              <XRaySection id="mcp-loop" spanId="mcp">
                 <McpSelfHealingSection />
               </XRaySection>
 
-              <XRaySection id="specs" spanId="SPAN_05 :: SPEC_AND_SHIP">
+              <XRaySection id="specs" spanId="specs">
                 <ArchitecturalClosing onOpenPalette={() => setPaletteOpen(true)} />
               </XRaySection>
             </main>

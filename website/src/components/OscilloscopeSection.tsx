@@ -9,11 +9,8 @@ export function OscilloscopeSection() {
   return (
     <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
       <div className="max-w-[740px]">
-        <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-          Chapter 03 · Deterministic Detectors
-        </div>
-        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
-          Six runtime signatures tuned to real production failure modes.
+        <h2 className="font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
+          Six detectors on every request.
         </h2>
       </div>
 

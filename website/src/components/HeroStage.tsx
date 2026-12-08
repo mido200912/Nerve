@@ -178,30 +178,24 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:px-10 lg:pb-24 lg:pt-16">
-      {/* Swiss Asymmetric Editorial Header (Not centered AI template) */}
+      {/* Left-aligned Engineering Hero */}
       <div className="grid grid-cols-1 items-end gap-8 border-b border-hairline pb-10 lg:grid-cols-12 lg:gap-10">
         <div className="lg:col-span-8">
-          <div className="inline-flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-crimson" />
-            <span>Node.js &amp; TypeScript · Live Runtime X-Ray</span>
-          </div>
-
           <h1
-            className="mt-4 font-display font-semibold leading-[0.98] tracking-tightest text-ink"
+            className="font-display font-semibold leading-[0.98] tracking-tightest text-ink"
             style={{ fontSize: 'clamp(2.65rem, 5.6vw, 4.9rem)' }}
           >
-            Your Node.js backend has a{' '}
-            <span className="font-serif font-normal italic text-crimson">pulse.</span>
+            Trace backend requests live.
             <span className="block text-ink-muted">
-              Most tools only show the autopsy.
+              Catch N+1 queries and stalls locally.
             </span>
           </h1>
         </div>
 
         <div className="space-y-4 lg:col-span-4 lg:pb-1">
           <p className="text-[15px] leading-relaxed text-ink-muted">
-            Zero-code instrumentation on <code className="font-mono text-xs text-ink">AsyncLocalStorage</code>.
-            Catch N+1 storms, waterfalls, and CPU blocks live, then hand fixes to MCP.
+            Zero-code runtime tracing for Node.js, plus OTLP and HTTP proxy support for
+            Python, Go, Rust, and Java. Inspect on port 4319 and verify fixes via MCP.
           </p>
 
           <button
@@ -324,7 +318,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
                   disabled={phase !== 'faulted'}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs transition-all active:scale-[0.97] ${
                     phase === 'faulted'
-                      ? 'animate-pulse bg-emerald/15 text-emerald ring-1 ring-emerald/60 hover:bg-emerald/25'
+                      ? 'bg-emerald/15 text-emerald ring-1 ring-emerald/60 hover:bg-emerald/25'
                       : 'cursor-not-allowed bg-elevated/50 text-ink-subtle ring-1 ring-hairline'
                   }`}
                 >

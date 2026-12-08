@@ -34,7 +34,7 @@ export function XRayHud() {
 
       <div className="specular-rim fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-stage/95 px-4 py-2 font-mono text-[11px] backdrop-blur-xl">
         <span className="flex items-center gap-2 text-ink">
-          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-crimson" />
+          <span className="h-1.5 w-1.5 rounded-full bg-crimson" />
           <span className="tracking-wide">SCAN ACTIVE</span>
         </span>
         <span className="hidden text-ink-muted tabular-nums sm:inline">
