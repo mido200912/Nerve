@@ -47,7 +47,7 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
     name: 'nerve_read_span_source',
     tagline: 'Read exact AST source lines inside projectRoot',
     description:
-      'Reads source code lines around a span source location inside projectRoot so agents inspect the exact offending code before editing.',
+      'Reads source code lines around a span source location inside projectRoot so agents inspect exact code before patching.',
     requestJson: `{
   "jsonrpc": "2.0",
   "id": 2,
@@ -74,7 +74,7 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
   },
   {
     name: 'nerve_replay_and_verify',
-    tagline: 'Re-fire HTTP request and return before/after TraceDiff',
+    tagline: 'Re-fire HTTP request & return before/after TraceDiff',
     description:
       'Re-fires the captured HTTP request against the running local server and returns the before/after TraceDiff (latency delta, DB query delta, resolved anomalies).',
     requestJson: `{
@@ -144,6 +144,33 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
   "runtime": { "eventLoopMaxLagMs": 3.4, "heapDeltaMb": 1.8 },
   "spanCount": 5,
   "anomalies": ["WATERFALL"]
+}`,
+  },
+  {
+    name: 'nerve_get_route_stats',
+    tagline: 'Aggregate live p50 / p95 / error telemetry per route',
+    description:
+      'Aggregates per-endpoint performance metrics across the 300-trace in-memory ring buffer: call count, p50, p95, max latency, error rate, and avg DB queries.',
+    requestJson: `{
+  "jsonrpc": "2.0",
+  "id": 6,
+  "method": "tools/call",
+  "params": {
+    "name": "nerve_get_route_stats",
+    "arguments": { "sortBy": "p95" }
+  }
+}`,
+    responseJson: `{
+  "routes": [
+    {
+      "route": "GET /api/checkout",
+      "count": 14,
+      "p50Ms": 492.0,
+      "p95Ms": 542.0,
+      "avgDbQueries": 4.0,
+      "errorRate": 0
+    }
+  ]
 }`,
   },
 ];

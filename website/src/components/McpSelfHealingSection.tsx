@@ -42,24 +42,25 @@ export function McpSelfHealingSection() {
     MCP_TOOL_PREVIEWS.find((t) => t.name === selectedTool) ?? MCP_TOOL_PREVIEWS[0];
 
   return (
-    <div className="mx-auto max-w-[1260px] px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
+    <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-[740px]">
           <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald">
-            Autonomous MCP Self-Healing Loop · Port 4319
+            Chapter 04 · MCP Control Room &amp; IDE Jump
           </div>
-          <h2 className="text-metallic mt-3 font-display text-3xl font-semibold tracking-tightest sm:text-5xl">
+          <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
             Hand your AI agent live runtime truth, then verify its patch.
           </h2>
         </div>
 
-        {/* Clean Configs / MCP Tools Switcher */}
-        <div className="flex rounded-full bg-white/[0.04] p-1 font-mono text-xs ring-1 ring-white/[0.08]">
+        <div className="flex rounded-full bg-elevated p-1 font-mono text-xs ring-1 ring-hairline">
           <button
             type="button"
             onClick={() => setViewMode('configs')}
             className={`rounded-full px-4 py-1.5 transition-colors active:scale-[0.97] ${
-              viewMode === 'configs' ? 'bg-white/[0.12] text-ink' : 'text-ink-muted hover:text-ink'
+              viewMode === 'configs'
+                ? 'bg-stage text-ink ring-1 ring-hairline-strong'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             Agent Setup (6)
@@ -68,16 +69,18 @@ export function McpSelfHealingSection() {
             type="button"
             onClick={() => setViewMode('tools')}
             className={`rounded-full px-4 py-1.5 transition-colors active:scale-[0.97] ${
-              viewMode === 'tools' ? 'bg-white/[0.12] text-ink' : 'text-ink-muted hover:text-ink'
+              viewMode === 'tools'
+                ? 'bg-stage text-ink ring-1 ring-hairline-strong'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Live MCP Tools (5)
+            Live MCP Tools (6)
           </button>
         </div>
       </div>
 
-      {/* 1. Autonomous 4-Step Self-Healing Fiber-Optic Strip (no nested box soup) */}
-      <div className="relative mt-12 grid grid-cols-1 gap-6 border-y border-white/[0.06] py-7 md:grid-cols-4 md:gap-8">
+      {/* 4-Step Autonomous Self-Healing Strip */}
+      <div className="relative mt-12 grid grid-cols-1 gap-6 border-y border-hairline py-7 md:grid-cols-4 md:gap-8">
         {LOOP_STEPS.map((item, idx) => (
           <div key={item.step} className="relative flex flex-col">
             <div className="flex items-center gap-2.5 font-mono text-xs">
@@ -88,7 +91,6 @@ export function McpSelfHealingSection() {
             </div>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">{item.detail}</p>
 
-            {/* Subtle horizontal optical connector on desktop */}
             {idx < LOOP_STEPS.length - 1 && (
               <div
                 aria-hidden="true"
@@ -99,11 +101,9 @@ export function McpSelfHealingSection() {
         ))}
       </div>
 
-      {/* 2. Interactive Universal Setup Switchboard / Live MCP Tools */}
       <div className="mt-10">
         {viewMode === 'configs' ? (
           <div className="space-y-6">
-            {/* 6 Agent Pill Selector */}
             <div
               role="tablist"
               aria-label="Supported MCP agents"
@@ -121,7 +121,7 @@ export function McpSelfHealingSection() {
                     className={`rounded-full px-4 py-2 font-mono text-xs transition-all duration-150 active:scale-[0.97] ${
                       active
                         ? 'bg-emerald/15 text-emerald ring-1 ring-emerald/55'
-                        : 'bg-[#0B0B0F] text-ink-muted ring-1 ring-white/[0.08] hover:text-ink'
+                        : 'bg-stage text-ink-muted ring-1 ring-hairline hover:text-ink'
                     }`}
                   >
                     {client.label}
@@ -147,11 +147,11 @@ export function McpSelfHealingSection() {
                   </div>
                   <div className="mt-1 text-ink">{activeClient.transport}</div>
                 </div>
-                <div className="border-t border-white/[0.06] pt-4">
+                <div className="border-t border-hairline pt-4">
                   <div className="text-[10px] uppercase tracking-wider text-ink-subtle">
                     Zero-Restart HTTP Discovery
                   </div>
-                  <p className="mt-1 text-ink-muted leading-relaxed">
+                  <p className="mt-1 leading-relaxed text-ink-muted">
                     Query <span className="text-emerald">GET http://127.0.0.1:4319/mcp/info</span>{' '}
                     or post JSON-RPC 2.0 directly to <span className="text-ink">/mcp</span>.
                   </p>
@@ -161,11 +161,10 @@ export function McpSelfHealingSection() {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            {/* Tool Selector List */}
             <div
               role="tablist"
               aria-label="Live MCP tools"
-              className="divide-y divide-white/[0.06] border-y border-white/[0.06] lg:col-span-4"
+              className="divide-y divide-hairline border-y border-hairline lg:col-span-4"
             >
               {MCP_TOOL_PREVIEWS.map((tool) => {
                 const active = tool.name === activeTool.name;
@@ -177,7 +176,7 @@ export function McpSelfHealingSection() {
                     aria-selected={active}
                     onClick={() => setSelectedTool(tool.name)}
                     className={`block w-full px-3 py-3.5 text-left transition-colors ${
-                      active ? 'bg-white/[0.04]' : 'hover:bg-white/[0.02]'
+                      active ? 'bg-stage' : 'hover:bg-stage/50'
                     }`}
                   >
                     <div
@@ -193,7 +192,6 @@ export function McpSelfHealingSection() {
               })}
             </div>
 
-            {/* Unclipped Request + Response JSON-RPC Payloads */}
             <div className="min-w-0 space-y-4 lg:col-span-8">
               <p className="text-sm leading-relaxed text-ink-muted">{activeTool.description}</p>
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -215,8 +213,8 @@ export function McpSelfHealingSection() {
         )}
       </div>
 
-      {/* 3. Universal Hybrid IDE Typographic Ribbon */}
-      <div className="mt-12 flex flex-col justify-between gap-4 border-t border-white/[0.06] pt-6 sm:flex-row sm:items-center">
+      {/* Hybrid IDE Launcher Typographic Ribbon */}
+      <div className="mt-12 flex flex-col justify-between gap-4 border-t border-hairline pt-6 sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-ink-muted">
           {SUPPORTED_IDES.map((ide, idx) => (
             <span key={ide} className="inline-flex items-center gap-4">

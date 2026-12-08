@@ -2,41 +2,73 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --bg-void: #050507;
-  --bg-stage: #0B0B0F;
-  --bg-glass: #121218;
-  --ink-primary: #F4F4F0;
-  --ink-secondary: #9898A6;
-  --ink-muted: #5E5E6B;
-  --signal-crimson: #C41E3A;
-  --signal-amber: #F59E0B;
-  --signal-emerald: #10B981;
-  --ease-out-optical: cubic-bezier(0.23, 1, 0.32, 1);
+/* Swiss Obsidian (Default Dark Mode) */
+:root,
+html.dark {
+  color-scheme: dark;
+  --void: 6 6 8;
+  --stage: 12 12 16;
+  --elevated: 19 19 25;
+  --codebg: 9 9 13;
+  --ink: 245 245 242;
+  --ink-muted: 152 152 166;
+  --ink-subtle: 94 94 107;
+  --crimson: 217 30 54;
+  --amber: 245 158 11;
+  --emerald: 16 185 129;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --rim-top: rgba(255, 255, 255, 0.16);
+  --rim-mid: rgba(255, 255, 255, 0.05);
+  --rim-end: rgba(255, 255, 255, 0.015);
+  --surface-shadow: 0 28px 70px -24px rgba(0, 0, 0, 0.92);
+}
+
+/* Braun Lab Drafting Paper (Crisp Light Mode) */
+html.light {
+  color-scheme: light;
+  --void: 247 247 244;
+  --stage: 255 255 255;
+  --elevated: 239 239 234;
+  --codebg: 252 252 250;
+  --ink: 17 17 20;
+  --ink-muted: 82 82 94;
+  --ink-subtle: 124 124 136;
+  --crimson: 200 22 46;
+  --amber: 217 119 6;
+  --emerald: 5 150 105;
+  --hairline: rgba(17, 17, 20, 0.09);
+  --hairline-strong: rgba(17, 17, 20, 0.18);
+  --rim-top: rgba(17, 17, 20, 0.12);
+  --rim-mid: rgba(17, 17, 20, 0.07);
+  --rim-end: rgba(17, 17, 20, 0.04);
+  --surface-shadow: 0 22px 50px -24px rgba(17, 17, 20, 0.16);
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--bg-void);
-  color: var(--ink-primary);
+  background-color: rgb(var(--void));
+  color: rgb(var(--ink));
 }
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: var(--bg-void);
-  color: var(--ink-primary);
+  background-color: rgb(var(--void));
+  color: rgb(var(--ink));
   overflow-x: hidden;
   font-size: 16px;
   line-height: 1.65;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* 1px directional top-edge metallic specular rim (replaces heavy uniform borders) */
+/* 1px directional rim highlight replacing heavy box borders */
 .specular-rim {
   position: relative;
+  box-shadow: var(--surface-shadow);
 }
 
 .specular-rim::before {
@@ -45,12 +77,7 @@ body {
   inset: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0.05) 38%,
-    rgba(255, 255, 255, 0.015) 100%
-  );
+  background: linear-gradient(180deg, var(--rim-top) 0%, var(--rim-mid) 45%, var(--rim-end) 100%);
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -60,25 +87,16 @@ body {
   z-index: 2;
 }
 
-/* Subtle metallic vertical typography highlight */
-.text-metallic {
-  background: linear-gradient(180deg, #ffffff 0%, #c8c8d0 65%, #8c8c96 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* 1.8% fine optical film grain */
+/* 1.6% fine optical grain */
 .noise-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 60;
-  opacity: 0.018;
+  opacity: 0.016;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Shiki code block typography — clean wrapping-free horizontal scroll */
 .nerve-shiki pre {
   margin: 0 !important;
   padding: 0 !important;
@@ -92,12 +110,6 @@ body {
   font-family: 'JetBrains Mono', ui-monospace, monospace !important;
 }
 
-/* Soft horizontal scroll fade indicator for long snippets */
-.code-scroll-mask {
-  mask-image: linear-gradient(to right, black 0%, black calc(100% - 14px), rgba(0, 0, 0, 0.35) 100%);
-}
-
-/* Global [X] Laser sweep animation */
 @keyframes laserSweep {
   0% {
     transform: translateY(-4vh);
@@ -116,7 +128,7 @@ body {
 }
 
 .animate-laser-sweep {
-  animation: laserSweep 460ms var(--ease-out-optical) forwards;
+  animation: laserSweep 460ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 
 ::-webkit-scrollbar {
@@ -125,16 +137,12 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #050507;
+  background: rgb(var(--void));
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--hairline-strong);
   border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {

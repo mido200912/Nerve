@@ -54,25 +54,29 @@ const SPEC_ROWS = [
 const INSTALL_COMMANDS = [
   {
     id: 'demo',
-    label: 'npx nerve-xray demo',
+    label: 'Demo',
     cmd: 'npx nerve-xray demo',
     note: 'Boots seeded demo server + dashboard on http://localhost:4319',
   },
   {
     id: 'run',
-    label: 'npx nerve-xray run -- npm run dev',
+    label: 'Zero-Code Wrap',
     cmd: 'npx nerve-xray run -- npm run dev',
     note: 'Attaches zero-code ESM/CJS preload hooks to your existing backend',
   },
   {
     id: 'install',
-    label: 'npm i -D nerve-xray',
+    label: 'Dev Dependency',
     cmd: 'npm i -D nerve-xray',
     note: 'Install locally when using app.use(nerve()) or npx nerve-xray doctor',
   },
 ] as const;
 
-export function ArchitecturalClosing() {
+interface ArchitecturalClosingProps {
+  onOpenPalette: () => void;
+}
+
+export function ArchitecturalClosing({ onOpenPalette }: ArchitecturalClosingProps) {
   const [selectedCmdId, setSelectedCmdId] = useState<'demo' | 'run' | 'install'>('demo');
   const [copied, setCopied] = useState(false);
   const { toggleXRay, xrayEnabled } = useXRay();
@@ -91,13 +95,13 @@ export function ArchitecturalClosing() {
   };
 
   return (
-    <div className="mx-auto max-w-[1260px] px-4 pb-16 pt-20 sm:px-6 lg:px-10 lg:pt-28">
-      {/* 1. Before vs. After Integration Strip (Clean, Zero Border Soup) */}
+    <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 pb-16 pt-20 sm:px-6 lg:px-10 lg:pt-28">
+      {/* Before vs After Strip */}
       <div>
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-          Zero-Code Architecture &amp; Spec Sheet
+          Chapter 05 · Architecture &amp; Spec Sheet
         </div>
-        <h2 className="text-metallic mt-3 font-display text-3xl font-semibold tracking-tightest sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
           Engineered like lab instrumentation. Zero external bloat.
         </h2>
 
@@ -131,8 +135,8 @@ export function ArchitecturalClosing() {
         </div>
       </div>
 
-      {/* 2. Razor-Sharp Hairline Industrial Spec Table (No Boxes) */}
-      <div className="mt-16 divide-y divide-white/[0.07] border-y border-white/[0.07]">
+      {/* Hairline Industrial Spec Table */}
+      <div className="mt-16 divide-y divide-hairline border-y border-hairline">
         {SPEC_ROWS.map((row) => (
           <div
             key={row.label}
@@ -149,21 +153,24 @@ export function ArchitecturalClosing() {
         ))}
       </div>
 
-      {/* 3. Monumental Closing Stage with Quiet Watermark + Live Heartbeat Pulse */}
-      <div className="relative mt-20 overflow-hidden rounded-3xl bg-[#0B0B0F] px-6 py-16 text-center sm:px-10 sm:py-24">
+      {/* Monumental Heartbeat Closing Stage */}
+      <div className="specular-rim relative mt-20 overflow-hidden rounded-3xl bg-stage px-6 py-16 text-center sm:px-10 sm:py-24">
         <ClosingPulseCanvas />
 
-        {/* Quiet Monumental Watermark */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center font-display font-bold tracking-[-0.06em] text-white/[0.025]"
+          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center font-display font-bold tracking-[-0.06em] text-ink/[0.03]"
           style={{ fontSize: 'clamp(6rem, 22vw, 17rem)' }}
         >
           NERVE
         </div>
 
         <div className="relative z-10 mx-auto max-w-[740px]">
-          <h2 className="text-metallic font-display text-3xl font-semibold tracking-tightest sm:text-5xl">
+          <div className="mx-auto mb-5 flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl ring-1 ring-hairline-strong">
+            <img src="/logo.jpg" alt="Nerve logo" className="h-full w-full object-cover" />
+          </div>
+
+          <h2 className="font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
             Attach Nerve in 10 seconds.
           </h2>
           <p className="mx-auto mt-4 max-w-[520px] text-base text-ink-muted">
@@ -171,7 +178,6 @@ export function ArchitecturalClosing() {
             your backend runs.
           </p>
 
-          {/* Tabbed 1-Click Terminal Bar */}
           <div className="mx-auto mt-9 max-w-[640px]">
             <div
               role="tablist"
@@ -189,15 +195,11 @@ export function ArchitecturalClosing() {
                     onClick={() => setSelectedCmdId(item.id)}
                     className={`rounded-full px-3.5 py-1.5 font-mono text-[11px] transition-colors active:scale-[0.97] ${
                       active
-                        ? 'bg-white/[0.12] text-ink ring-1 ring-white/[0.18]'
+                        ? 'bg-elevated text-ink ring-1 ring-hairline-strong'
                         : 'text-ink-muted hover:text-ink'
                     }`}
                   >
-                    {item.id === 'demo'
-                      ? 'Demo'
-                      : item.id === 'run'
-                        ? 'Zero-Code Wrap'
-                        : 'Dev Dependency'}
+                    {item.label}
                   </button>
                 );
               })}
@@ -206,10 +208,10 @@ export function ArchitecturalClosing() {
             <button
               type="button"
               onClick={handleCopy}
-              className="specular-rim group mt-4 flex w-full items-center justify-between gap-4 rounded-xl bg-[#050507]/90 px-5 py-4 text-left font-mono text-xs text-ink shadow-[0_20px_50px_-18px_rgba(0,0,0,0.95)] transition-colors hover:bg-[#08080D] active:scale-[0.99] sm:text-sm"
+              className="specular-rim group mt-4 flex w-full items-center justify-between gap-4 rounded-xl bg-void px-5 py-4 text-left font-mono text-xs text-ink transition-colors hover:bg-elevated active:scale-[0.99] sm:text-sm"
             >
               <span className="min-w-0 truncate">
-                <span className="mr-2.5 text-emerald">$</span>
+                <span className="mr-2.5 text-crimson">$</span>
                 {activeCmd.cmd}
               </span>
               <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-muted group-hover:text-ink">
@@ -232,14 +234,14 @@ export function ArchitecturalClosing() {
         </div>
       </div>
 
-      {/* Minimal Footer */}
-      <footer className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-white/[0.06] pt-6 font-mono text-xs text-ink-muted sm:flex-row sm:items-center">
+      {/* Minimal Architectural Footer */}
+      <footer className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-hairline pt-6 font-mono text-xs text-ink-muted sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-2 text-ink">
             <img
               src="/logo.jpg"
               alt="Nerve logo"
-              className="h-5 w-5 rounded object-cover ring-1 ring-white/[0.12]"
+              className="h-5 w-5 rounded object-cover ring-1 ring-hairline-strong"
             />
             <span>NERVE // nerve-xray v2.0.0</span>
           </span>
@@ -251,7 +253,15 @@ export function ArchitecturalClosing() {
             onClick={toggleXRay}
             className="text-ink-muted transition-colors hover:text-crimson"
           >
-            Press [X] anywhere to scan {xrayEnabled ? '(Active)' : ''}
+            [X] Scan {xrayEnabled ? '(Active)' : ''}
+          </button>
+          <span className="text-ink-subtle">·</span>
+          <button
+            type="button"
+            onClick={onOpenPalette}
+            className="text-ink-muted transition-colors hover:text-ink"
+          >
+            ⌘K Command Bar
           </button>
         </div>
 

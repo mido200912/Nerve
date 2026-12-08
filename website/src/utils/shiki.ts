@@ -1,19 +1,20 @@
 import { createHighlighterCore, type HighlighterCore, type ThemeRegistration } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+import type { ThemeMode } from '../context/ThemeContext';
 
 export type SupportedLang = 'typescript' | 'json' | 'bash' | 'diff';
 
-const SURGICAL_THEME: ThemeRegistration = {
-  name: 'nerve-surgical',
+const NERVE_DARK_THEME: ThemeRegistration = {
+  name: 'nerve-dark',
   type: 'dark',
   colors: {
-    'editor.background': '#08080A',
-    'editor.foreground': '#F4F4F0',
+    'editor.background': '#09090D',
+    'editor.foreground': '#F5F5F2',
   },
   tokenColors: [
     {
       scope: ['comment', 'punctuation.definition.comment'],
-      settings: { foreground: '#5A5A66', fontStyle: 'italic' },
+      settings: { foreground: '#636372', fontStyle: 'italic' },
     },
     {
       scope: ['string', 'string.quoted', 'support.constant.property-value'],
@@ -29,27 +30,78 @@ const SURGICAL_THEME: ThemeRegistration = {
     },
     {
       scope: ['entity.name.function', 'support.function', 'meta.function-call'],
-      settings: { foreground: '#F4F4F0' },
+      settings: { foreground: '#FFFFFF' },
     },
     {
       scope: ['support.type.property-name', 'entity.name.tag', 'variable.other.property'],
-      settings: { foreground: '#B8B8C2' },
+      settings: { foreground: '#B5B5C2' },
     },
     {
       scope: ['markup.deleted', 'punctuation.definition.deleted'],
-      settings: { foreground: '#C41E3A' },
+      settings: { foreground: '#F87171' },
     },
     {
       scope: ['markup.inserted', 'punctuation.definition.inserted'],
-      settings: { foreground: '#10B981' },
+      settings: { foreground: '#34D399' },
     },
     {
       scope: ['meta.diff.header', 'meta.diff.range'],
-      settings: { foreground: '#8E8E98' },
+      settings: { foreground: '#9898A6' },
     },
     {
       scope: ['punctuation', 'meta.brace'],
-      settings: { foreground: '#6E6E78' },
+      settings: { foreground: '#727280' },
+    },
+  ],
+};
+
+const NERVE_LIGHT_THEME: ThemeRegistration = {
+  name: 'nerve-light',
+  type: 'light',
+  colors: {
+    'editor.background': '#FCFCFA',
+    'editor.foreground': '#111114',
+  },
+  tokenColors: [
+    {
+      scope: ['comment', 'punctuation.definition.comment'],
+      settings: { foreground: '#7C7C88', fontStyle: 'italic' },
+    },
+    {
+      scope: ['string', 'string.quoted', 'support.constant.property-value'],
+      settings: { foreground: '#047857' },
+    },
+    {
+      scope: ['constant.numeric', 'constant.language', 'constant.other'],
+      settings: { foreground: '#B45309' },
+    },
+    {
+      scope: ['keyword', 'storage.type', 'storage.modifier', 'keyword.operator'],
+      settings: { foreground: '#3F3F46' },
+    },
+    {
+      scope: ['entity.name.function', 'support.function', 'meta.function-call'],
+      settings: { foreground: '#111114' },
+    },
+    {
+      scope: ['support.type.property-name', 'entity.name.tag', 'variable.other.property'],
+      settings: { foreground: '#52525E' },
+    },
+    {
+      scope: ['markup.deleted', 'punctuation.definition.deleted'],
+      settings: { foreground: '#C8162E' },
+    },
+    {
+      scope: ['markup.inserted', 'punctuation.definition.inserted'],
+      settings: { foreground: '#059669' },
+    },
+    {
+      scope: ['meta.diff.header', 'meta.diff.range'],
+      settings: { foreground: '#71717A' },
+    },
+    {
+      scope: ['punctuation', 'meta.brace'],
+      settings: { foreground: '#71717A' },
     },
   ],
 };
@@ -65,7 +117,7 @@ function getHighlighter(): Promise<HighlighterCore> {
       import('@shikijs/langs/diff'),
     ]).then(([ts, json, bash, diff]) =>
       createHighlighterCore({
-        themes: [SURGICAL_THEME],
+        themes: [NERVE_DARK_THEME, NERVE_LIGHT_THEME],
         langs: [ts.default, json.default, bash.default, diff.default],
         engine: createJavaScriptRegexEngine(),
       }),
@@ -74,10 +126,14 @@ function getHighlighter(): Promise<HighlighterCore> {
   return highlighterPromise;
 }
 
-export async function highlightCode(code: string, lang: SupportedLang): Promise<string> {
+export async function highlightCode(
+  code: string,
+  lang: SupportedLang,
+  themeMode: ThemeMode = 'dark',
+): Promise<string> {
   const highlighter = await getHighlighter();
   return highlighter.codeToHtml(code, {
     lang,
-    theme: 'nerve-surgical',
+    theme: themeMode === 'light' ? 'nerve-light' : 'nerve-dark',
   });
 }

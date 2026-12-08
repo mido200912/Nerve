@@ -1,25 +1,25 @@
 import type { Config } from 'tailwindcss';
 
 const config: Config = {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       colors: {
-        void: '#050507',
-        stage: '#0B0B0F',
-        glass: '#121218',
-        canvas: '#050507',
-        surface: '#0B0B0F',
-        tray: '#121218',
-        hairline: 'rgba(255,255,255,0.08)',
+        void: 'rgb(var(--void) / <alpha-value>)',
+        stage: 'rgb(var(--stage) / <alpha-value>)',
+        elevated: 'rgb(var(--elevated) / <alpha-value>)',
+        codebg: 'rgb(var(--codebg) / <alpha-value>)',
         ink: {
-          DEFAULT: '#F4F4F0',
-          muted: '#9898A6',
-          subtle: '#5E5E6B',
+          DEFAULT: 'rgb(var(--ink) / <alpha-value>)',
+          muted: 'rgb(var(--ink-muted) / <alpha-value>)',
+          subtle: 'rgb(var(--ink-subtle) / <alpha-value>)',
         },
-        crimson: '#C41E3A',
-        amber: '#F59E0B',
-        emerald: '#10B981',
+        hairline: 'var(--hairline)',
+        'hairline-strong': 'var(--hairline-strong)',
+        crimson: 'rgb(var(--crimson) / <alpha-value>)',
+        amber: 'rgb(var(--amber) / <alpha-value>)',
+        emerald: 'rgb(var(--emerald) / <alpha-value>)',
       },
       fontFamily: {
         display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],

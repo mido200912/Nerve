@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { highlightCode, type SupportedLang } from '../utils/shiki';
 
 interface CodeBlockProps {
@@ -23,12 +24,13 @@ export function CodeBlock({
   compact = false,
   dimmed = false,
 }: CodeBlockProps) {
+  const { theme } = useTheme();
   const [html, setHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    highlightCode(code, lang)
+    highlightCode(code, lang, theme)
       .then((rendered) => {
         if (!cancelled) setHtml(rendered);
       })
@@ -39,7 +41,7 @@ export function CodeBlock({
     return () => {
       cancelled = true;
     };
-  }, [code, lang]);
+  }, [code, lang, theme]);
 
   const handleCopy = async () => {
     try {
@@ -53,12 +55,12 @@ export function CodeBlock({
 
   return (
     <div
-      className={`specular-rim rounded-xl bg-[#09090D] shadow-[0_18px_40px_-24px_rgba(0,0,0,0.9)] ${
-        dimmed ? 'opacity-65' : ''
+      className={`specular-rim rounded-xl bg-codebg transition-colors duration-150 ${
+        dimmed ? 'opacity-70' : ''
       } ${className}`}
     >
       {(label || badge || copyable) && (
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-hairline px-5 py-3">
           <div className="flex min-w-0 items-center gap-2.5">
             {label && (
               <span className="truncate font-mono text-[11.5px] text-ink-muted">
@@ -66,7 +68,7 @@ export function CodeBlock({
               </span>
             )}
             {badge && (
-              <span className="shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-ink-subtle">
+              <span className="shrink-0 rounded-full bg-elevated px-2.5 py-0.5 font-mono text-[10px] text-ink-subtle">
                 {badge}
               </span>
             )}
@@ -76,7 +78,7 @@ export function CodeBlock({
               type="button"
               onClick={handleCopy}
               aria-label={`Copy ${label ?? 'snippet'}`}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-all duration-150 hover:bg-white/[0.1] hover:text-ink active:scale-[0.97]"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-elevated px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-all duration-150 hover:text-ink active:scale-[0.97]"
             >
               {copied ? (
                 <>

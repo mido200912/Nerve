@@ -7,23 +7,23 @@ export function OscilloscopeSection() {
   const active = DETECTORS.find((d) => d.id === selectedId) ?? DETECTORS[0];
 
   return (
-    <div className="mx-auto max-w-[1260px] px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
+    <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
       <div className="max-w-[740px]">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-          Deterministic Detectors · packages/core/src/analyzer.ts
+          Chapter 03 · Deterministic Detectors
         </div>
-        <h2 className="text-metallic mt-3 font-display text-3xl font-semibold tracking-tightest sm:text-5xl">
+        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
           Six runtime signatures tuned to real production failure modes.
         </h2>
       </div>
 
-      {/* Spacious 2-Column Oscilloscope Console (Zero nested box soup) */}
-      <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+      {/* Sticky Editorial Split (Linear + Stripe rhythm) */}
+      <div className="mt-12 grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
         {/* Left Editorial Selector Rail */}
         <div
           role="tablist"
           aria-label="Runtime anomaly detectors"
-          className="divide-y divide-white/[0.06] border-y border-white/[0.06] lg:col-span-5"
+          className="divide-y divide-hairline border-y border-hairline lg:col-span-5"
         >
           {DETECTORS.map((detector, index) => {
             const isSelected = detector.id === active.id;
@@ -38,15 +38,16 @@ export function OscilloscopeSection() {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setSelectedId(detector.id)}
-                className={`group relative flex w-full items-start gap-4 py-4 pl-4 pr-3 text-left transition-colors duration-150 ${
-                  isSelected ? 'bg-white/[0.03]' : 'hover:bg-white/[0.015]'
+                className={`group relative flex w-full items-start gap-4 py-5 pl-4 pr-3 text-left transition-colors duration-150 ${
+                  isSelected ? 'bg-stage' : 'hover:bg-stage/50'
                 }`}
               >
-                {/* Crisp left active light bar */}
                 <span
                   aria-hidden="true"
-                  className={`absolute bottom-2 left-0 top-2 w-[2px] transition-opacity duration-150 ${
-                    isSelected ? 'bg-crimson opacity-100' : 'bg-white/30 opacity-0 group-hover:opacity-40'
+                  className={`absolute bottom-2.5 left-0 top-2.5 w-[2px] transition-opacity duration-150 ${
+                    isSelected
+                      ? 'bg-crimson opacity-100'
+                      : 'bg-ink/25 opacity-0 group-hover:opacity-40'
                   }`}
                 />
 
@@ -65,7 +66,7 @@ export function OscilloscopeSection() {
                     </span>
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotTone}`} />
                   </div>
-                  <p className="mt-0.5 font-mono text-[11.5px] text-ink-subtle">
+                  <p className="mt-1 font-mono text-[11.5px] text-ink-subtle">
                     {detector.threshold}
                   </p>
                 </div>
@@ -74,8 +75,8 @@ export function OscilloscopeSection() {
           })}
         </div>
 
-        {/* Right Stage: Live HTML5 Canvas Oscilloscope & Unclipped Engineering Readout */}
-        <div className="specular-rim flex flex-col justify-between rounded-2xl bg-[#0B0B0F] p-6 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.9)] lg:col-span-7 sm:p-7">
+        {/* Sticky Right Oscilloscope Stage */}
+        <div className="specular-rim flex flex-col justify-between rounded-2xl bg-stage p-6 sm:p-7 lg:sticky lg:top-24 lg:col-span-7">
           <div>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -101,7 +102,7 @@ export function OscilloscopeSection() {
             </p>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-4 border-t border-white/[0.06] pt-5 font-mono text-xs sm:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-4 border-t border-hairline pt-5 font-mono text-xs sm:grid-cols-2">
             <div>
               <div className="text-[10px] uppercase tracking-wider text-ink-subtle">
                 Trigger Logic

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark bg-[#050507] text-[#F4F4F0]">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,15 +12,15 @@
     <meta property="og:title" content="NERVE (nerve-xray) — Live Runtime X-Ray for Node.js" />
     <meta
       property="og:description"
-      content="See your backend nervous system fire live. Zero-code runtime instrumentation and autonomous MCP replay verification."
+      content="Your Node.js backend has a pulse. Catch N+1 storms, waterfalls, and CPU blocks in real time, then replay-verify patches via MCP."
     />
+    <meta property="og:image" content="/logo.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="NERVE — Live Runtime X-Ray for Node.js & TypeScript" />
     <meta
       name="twitter:description"
       content="Zero-code runtime X-Ray and live MCP telemetry engine for Node.js & TypeScript."
     />
-    <meta property="og:image" content="/logo.jpg" />
     <meta name="twitter:image" content="/logo.jpg" />
     <link rel="icon" type="image/jpeg" href="/logo.jpg" />
     <link rel="apple-touch-icon" href="/logo.jpg" />
@@ -30,8 +30,19 @@
       href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('nerve-theme');
+          if (t === 'light') {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.classList.add('light');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#050507] text-[#F4F4F0] antialiased selection:bg-[#C41E3A]/35 selection:text-[#F4F4F0]">
+  <body class="bg-void text-ink antialiased selection:bg-crimson/25 selection:text-ink">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
