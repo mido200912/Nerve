@@ -7,6 +7,8 @@ import { McpSelfHealingSection } from './components/McpSelfHealingSection';
 import { Navbar } from './components/Navbar';
 import { OpticalXRayLens } from './components/OpticalXRayLens';
 import { OscilloscopeSection } from './components/OscilloscopeSection';
+import { SetupGeneratorSection } from './components/SetupGeneratorSection';
+import { SnapshotInspectorSection } from './components/SnapshotInspectorSection';
 import { XRayHud } from './components/XRayHud';
 import { XRaySection } from './components/XRaySection';
 import { ThemeProvider } from './context/ThemeContext';
@@ -61,6 +63,14 @@ export function App() {
 
               <XRaySection id="detectors" spanId="detectors">
                 <OscilloscopeSection />
+              </XRaySection>
+
+              <XRaySection id="setup" spanId="setup">
+                <SetupGeneratorSection />
+              </XRaySection>
+
+              <XRaySection id="inspector" spanId="inspector">
+                <SnapshotInspectorSection />
               </XRaySection>
 
               <XRaySection id="mcp-loop" spanId="mcp">
