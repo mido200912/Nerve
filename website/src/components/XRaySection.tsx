@@ -4,7 +4,6 @@ import { useXRay } from '../context/XRayContext';
 interface XRaySectionProps {
   id: string;
   spanId: string;
-  timestampTag: string;
   children: ReactNode;
   className?: string;
 }
@@ -19,7 +18,6 @@ interface SectionTelemetry {
 export function XRaySection({
   id,
   spanId,
-  timestampTag,
   children,
   className = '',
 }: XRaySectionProps) {
@@ -34,12 +32,12 @@ export function XRaySection({
 
   useLayoutEffect(() => {
     const el = sectionRef.current;
-    if (!el) return;
+    if (!el || !xrayEnabled) return;
 
     const start = performance.now();
     const rect = el.getBoundingClientRect();
     const nodeCount = el.querySelectorAll('*').length;
-    const elapsed = Math.max(0.05, performance.now() - start);
+    const elapsed = Math.max(0.04, performance.now() - start);
 
     setTelemetry({
       width: Math.round(rect.width),
@@ -76,46 +74,31 @@ export function XRaySection({
       id={id}
       ref={sectionRef}
       data-span-id={spanId}
-      className={`relative scroll-mt-20 ${className}`}
+      className={`relative scroll-mt-24 ${className}`}
     >
       {children}
 
       {xrayEnabled && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-2 inset-y-1 z-30 border border-emerald/45 bg-emerald/[0.015]"
+          className="pointer-events-none mx-auto max-w-[1260px] px-4 sm:px-6 lg:px-10"
         >
-          {/* Architectural PCB corner crosshairs */}
-          <span className="absolute -left-[5px] -top-[7px] font-mono text-[10px] leading-none text-emerald">
-            +
-          </span>
-          <span className="absolute -right-[5px] -top-[7px] font-mono text-[10px] leading-none text-emerald">
-            +
-          </span>
-          <span className="absolute -bottom-[6px] -left-[5px] font-mono text-[10px] leading-none text-emerald">
-            +
-          </span>
-          <span className="absolute -bottom-[6px] -right-[5px] font-mono text-[10px] leading-none text-emerald">
-            +
-          </span>
+          <div className="pointer-events-none absolute inset-x-4 inset-y-2 mx-auto max-w-[1240px]">
+            {/* Minimal L-shaped corner optical reticles — zero full-box clutter */}
+            <span className="absolute left-0 top-0 h-3 w-3 border-l border-t border-crimson/65" />
+            <span className="absolute right-0 top-0 h-3 w-3 border-r border-t border-crimson/65" />
+            <span className="absolute bottom-0 left-0 h-3 w-3 border-b border-l border-crimson/65" />
+            <span className="absolute bottom-0 right-0 h-3 w-3 border-b border-r border-crimson/65" />
 
-          {/* Top-left Span ID badge */}
-          <div className="absolute -top-3 left-3 flex items-center gap-2 border border-emerald/50 bg-[#08080A] px-2 py-0.5 font-mono text-[10px] tracking-wider text-emerald tabular-nums">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald" />
-            <span>{spanId}</span>
-            <span className="text-ink-subtle">·</span>
-            <span className="text-ink-muted">t+{timestampTag}</span>
-          </div>
-
-          {/* Top-right real DOM measurements */}
-          <div className="absolute -top-3 right-3 hidden items-center gap-2.5 border border-hairline bg-[#08080A] px-2 py-0.5 font-mono text-[10px] text-ink-muted tabular-nums sm:flex">
-            <span>
-              {telemetry.width}x{telemetry.height}px
-            </span>
-            <span className="text-ink-subtle">|</span>
-            <span>{telemetry.nodeCount} nodes</span>
-            <span className="text-ink-subtle">|</span>
-            <span className="text-emerald">{telemetry.measureMs.toFixed(2)}ms</span>
+            {/* Single crisp telemetry whisper pill */}
+            <div className="absolute right-4 top-2 flex items-center gap-2 rounded bg-[#050507]/85 px-2.5 py-1 font-mono text-[10px] text-ink-muted ring-1 ring-crimson/35 tabular-nums backdrop-blur-md">
+              <span className="h-1.5 w-1.5 rounded-full bg-crimson" />
+              <span className="text-ink">{spanId}</span>
+              <span className="hidden sm:inline">
+                · {telemetry.width}×{telemetry.height}px · {telemetry.nodeCount} nodes ·{' '}
+                {telemetry.measureMs.toFixed(2)}ms
+              </span>
+            </div>
           </div>
         </div>
       )}

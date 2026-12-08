@@ -22,6 +22,7 @@ interface LiveDomMetrics {
 
 interface XRayContextValue {
   xrayEnabled: boolean;
+  sweepNonce: number;
   toggleXRay: () => void;
   setXRayEnabled: (next: boolean) => void;
   cursorPos: CursorPosition;
@@ -45,13 +46,14 @@ function readInitialPaintMs(): number | null {
       return Number(fcp.startTime.toFixed(1));
     }
   } catch {
-    // Performance APIs may be restricted in some environments
+    // ignore restricted timing APIs
   }
   return null;
 }
 
 export function XRayProvider({ children }: { children: ReactNode }) {
-  const [xrayEnabled, setXRayEnabled] = useState(false);
+  const [xrayEnabled, setXRayRaw] = useState(false);
+  const [sweepNonce, setSweepNonce] = useState(0);
   const [cursorPos, setCursorPos] = useState<CursorPosition>({ x: 0, y: 0 });
   const [metrics, setMetrics] = useState<LiveDomMetrics>({
     totalNodes: 0,
@@ -60,11 +62,25 @@ export function XRayProvider({ children }: { children: ReactNode }) {
     viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 900,
   });
 
-  const toggleXRay = useCallback(() => {
-    setXRayEnabled((prev) => !prev);
+  const setXRayEnabled = useCallback((next: boolean) => {
+    setXRayRaw((prev) => {
+      if (!prev && next) {
+        setSweepNonce((n) => n + 1);
+      }
+      return next;
+    });
   }, []);
 
-  // Global [X] hotkey + [Escape] exit without disturbing text inputs
+  const toggleXRay = useCallback(() => {
+    setXRayRaw((prev) => {
+      const next = !prev;
+      if (next) {
+        setSweepNonce((n) => n + 1);
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -72,17 +88,16 @@ export function XRayProvider({ children }: { children: ReactNode }) {
 
       if (event.key === 'x' || event.key === 'X') {
         event.preventDefault();
-        setXRayEnabled((prev) => !prev);
+        toggleXRay();
       } else if (event.key === 'Escape') {
-        setXRayEnabled(false);
+        setXRayRaw(false);
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [toggleXRay]);
 
-  // Real PerformanceObserver + live DOM measurement while X-Ray is enabled
   useEffect(() => {
     const refreshMetrics = () => {
       try {
@@ -116,7 +131,7 @@ export function XRayProvider({ children }: { children: ReactNode }) {
         });
         observer.observe({ entryTypes: ['paint'] });
       } catch {
-        // unsupported entryTypes
+        // unsupported
       }
     }
 
@@ -133,7 +148,6 @@ export function XRayProvider({ children }: { children: ReactNode }) {
     };
   }, [xrayEnabled]);
 
-  // Track cursor coordinates cleanly only while X-Ray is active
   useEffect(() => {
     if (!xrayEnabled) return;
 
@@ -161,12 +175,13 @@ export function XRayProvider({ children }: { children: ReactNode }) {
   const value = useMemo<XRayContextValue>(
     () => ({
       xrayEnabled,
+      sweepNonce,
       toggleXRay,
       setXRayEnabled,
       cursorPos,
       metrics,
     }),
-    [xrayEnabled, toggleXRay, cursorPos, metrics],
+    [xrayEnabled, sweepNonce, toggleXRay, setXRayEnabled, cursorPos, metrics],
   );
 
   return <XRayContext.Provider value={value}>{children}</XRayContext.Provider>;

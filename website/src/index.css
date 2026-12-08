@@ -3,86 +3,138 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #08080A;
-  --bg-surface: #101013;
-  --bg-tray: #16161A;
-  --border-hairline: #232329;
-  --border-subtle: #1A1A20;
+  --bg-void: #050507;
+  --bg-stage: #0B0B0F;
+  --bg-glass: #121218;
   --ink-primary: #F4F4F0;
-  --ink-secondary: #8E8E98;
-  --ink-muted: #5A5A66;
+  --ink-secondary: #9898A6;
+  --ink-muted: #5E5E6B;
   --signal-crimson: #C41E3A;
   --signal-amber: #F59E0B;
   --signal-emerald: #10B981;
-  --ease-out-surgical: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-out-optical: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 html {
   scroll-behavior: smooth;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-void);
   color: var(--ink-primary);
 }
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-void);
   color: var(--ink-primary);
   overflow-x: hidden;
+  font-size: 16px;
+  line-height: 1.65;
 }
 
-/* Tactile tabular numbers for all timers, counters, and metrics */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle 2% inline SVG fractal noise overlay */
+/* 1px directional top-edge metallic specular rim (replaces heavy uniform borders) */
+.specular-rim {
+  position: relative;
+}
+
+.specular-rim::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.05) 38%,
+    rgba(255, 255, 255, 0.015) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Subtle metallic vertical typography highlight */
+.text-metallic {
+  background: linear-gradient(180deg, #ffffff 0%, #c8c8d0 65%, #8c8c96 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* 1.8% fine optical film grain */
 .noise-overlay {
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 60;
-  opacity: 0.024;
+  opacity: 0.018;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Subtle 1px blueprint grid canvas */
-.blueprint-grid {
-  background-image:
-    linear-gradient(to right, rgba(35, 35, 41, 0.32) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(35, 35, 41, 0.32) 1px, transparent 1px);
-  background-size: 48px 48px;
-}
-
-/* Shiki code block overrides */
+/* Shiki code block typography — clean wrapping-free horizontal scroll */
 .nerve-shiki pre {
   margin: 0 !important;
   padding: 0 !important;
   background: transparent !important;
   font-family: 'JetBrains Mono', ui-monospace, monospace !important;
-  font-size: 12.5px !important;
-  line-height: 1.65 !important;
+  font-size: 13px !important;
+  line-height: 1.68 !important;
 }
 
 .nerve-shiki code {
   font-family: 'JetBrains Mono', ui-monospace, monospace !important;
 }
 
-/* Custom hairline scrollbars */
+/* Soft horizontal scroll fade indicator for long snippets */
+.code-scroll-mask {
+  mask-image: linear-gradient(to right, black 0%, black calc(100% - 14px), rgba(0, 0, 0, 0.35) 100%);
+}
+
+/* Global [X] Laser sweep animation */
+@keyframes laserSweep {
+  0% {
+    transform: translateY(-4vh);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(104vh);
+    opacity: 0;
+  }
+}
+
+.animate-laser-sweep {
+  animation: laserSweep 460ms var(--ease-out-optical) forwards;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #08080A;
+  background: #050507;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232329;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #363640;
+  background: rgba(255, 255, 255, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {

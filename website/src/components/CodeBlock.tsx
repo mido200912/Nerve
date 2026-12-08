@@ -53,18 +53,20 @@ export function CodeBlock({
 
   return (
     <div
-      className={`border border-hairline bg-[#08080A] ${
-        dimmed ? 'opacity-70' : ''
+      className={`specular-rim rounded-xl bg-[#09090D] shadow-[0_18px_40px_-24px_rgba(0,0,0,0.9)] ${
+        dimmed ? 'opacity-65' : ''
       } ${className}`}
     >
       {(label || badge || copyable) && (
-        <div className="flex items-center justify-between border-b border-hairline bg-surface px-3 py-2">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             {label && (
-              <span className="font-mono text-[11px] text-ink-muted">{label}</span>
+              <span className="truncate font-mono text-[11.5px] text-ink-muted">
+                {label}
+              </span>
             )}
             {badge && (
-              <span className="border border-hairline bg-tray px-1.5 py-0.5 font-mono text-[10px] text-ink-subtle">
+              <span className="shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-ink-subtle">
                 {badge}
               </span>
             )}
@@ -74,16 +76,16 @@ export function CodeBlock({
               type="button"
               onClick={handleCopy}
               aria-label={`Copy ${label ?? 'snippet'}`}
-              className="inline-flex items-center gap-1.5 border border-hairline bg-tray px-2 py-1 font-mono text-[10px] text-ink-muted transition-all duration-150 hover:border-ink-muted hover:text-ink active:scale-[0.97]"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/[0.05] px-2.5 py-1 font-mono text-[11px] text-ink-muted transition-all duration-150 hover:bg-white/[0.1] hover:text-ink active:scale-[0.97]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3 w-3 text-emerald" strokeWidth={1.5} />
+                  <Check className="h-3.5 w-3.5 text-emerald" strokeWidth={1.5} />
                   <span className="text-emerald">Copied</span>
                 </>
               ) : (
                 <>
-                  <Copy className="h-3 w-3" strokeWidth={1.5} />
+                  <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>Copy</span>
                 </>
               )}
@@ -94,13 +96,13 @@ export function CodeBlock({
 
       <div
         className={`nerve-shiki overflow-x-auto ${
-          compact ? 'px-3 py-2.5' : 'px-4 py-3.5'
+          compact ? 'px-5 py-4' : 'p-5 sm:p-6'
         }`}
       >
         {html ? (
-          <div dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="min-w-max pr-4" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
-          <pre className="font-mono text-[12.5px] leading-[1.65] text-ink">
+          <pre className="min-w-max pr-4 font-mono text-[13px] leading-[1.68] text-ink">
             <code>{code}</code>
           </pre>
         )}

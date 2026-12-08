@@ -5,14 +5,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        canvas: '#08080A',
-        surface: '#101013',
-        tray: '#16161A',
-        hairline: '#232329',
+        void: '#050507',
+        stage: '#0B0B0F',
+        glass: '#121218',
+        canvas: '#050507',
+        surface: '#0B0B0F',
+        tray: '#121218',
+        hairline: 'rgba(255,255,255,0.08)',
         ink: {
           DEFAULT: '#F4F4F0',
-          muted: '#8E8E98',
-          subtle: '#5A5A66',
+          muted: '#9898A6',
+          subtle: '#5E5E6B',
         },
         crimson: '#C41E3A',
         amber: '#F59E0B',
@@ -25,7 +28,7 @@ const config: Config = {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       letterSpacing: {
-        tightest: '-0.04em',
+        tightest: '-0.045em',
       },
     },
   },

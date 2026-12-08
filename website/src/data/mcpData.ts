@@ -7,7 +7,7 @@ export interface McpToolPreview {
 }
 
 export interface McpClientSetup {
-  id: 'antigravity' | 'opencode' | 'claudeCode' | 'geminiCli' | 'cursorWindsurf';
+  id: 'antigravity' | 'opencode' | 'claudeCode' | 'geminiCli' | 'cursor' | 'windsurf';
   label: string;
   transport: string;
   fileHint: string;
@@ -18,9 +18,9 @@ export interface McpClientSetup {
 export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
   {
     name: 'nerve_get_latest_anomalies',
-    tagline: 'Triage active critical & warning bottlenecks',
+    tagline: 'Triage active bottlenecks across recent traces',
     description:
-      'Returns active performance and reliability anomalies (N+1 queries, waterfalls, slow spans, duplicate fetches, event-loop blocks, memory spikes, unhandled errors) across buffered traces.',
+      'Returns active performance and reliability anomalies (N+1 queries, waterfalls, slow spans, duplicate fetches, event-loop blocks, memory spikes, unhandled errors).',
     requestJson: `{
   "jsonrpc": "2.0",
   "id": 1,
@@ -37,7 +37,6 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
       "traceId": "tr_94f8e1a2",
       "route": "GET /api/orders",
       "type": "N_PLUS_ONE",
-      "severity": "critical",
       "estimatedSavingsMs": 396,
       "source": "src/routes/orders.ts:42:18"
     }
@@ -46,9 +45,9 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
   },
   {
     name: 'nerve_read_span_source',
-    tagline: 'Jump directly to offending file:line:col',
+    tagline: 'Read exact AST source lines inside projectRoot',
     description:
-      'Reads source code lines around a span source location inside projectRoot so agents inspect exact code lines before editing.',
+      'Reads source code lines around a span source location inside projectRoot so agents inspect the exact offending code before editing.',
     requestJson: `{
   "jsonrpc": "2.0",
   "id": 2,
@@ -67,19 +66,17 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
   "line": 42,
   "column": 18,
   "snippet": [
-    "39 | const orders = await db.query('SELECT * FROM orders LIMIT 12');",
     "40 | for (const order of orders) {",
-    "41 |   // <-- offending N+1 loop span captured here",
-    "42 |   order.items = await db.query('SELECT * FROM order_items WHERE order_id = $1', [order.id]);",
-    "43 | }"
+    "41 |   order.items = await db.query('SELECT * FROM order_items WHERE order_id = $1', [order.id]);",
+    "42 | }"
   ]
 }`,
   },
   {
     name: 'nerve_replay_and_verify',
-    tagline: 'Re-fire HTTP request & return before/after diff',
+    tagline: 'Re-fire HTTP request and return before/after TraceDiff',
     description:
-      'Re-fires the captured HTTP request against the running local server and returns the before/after TraceDiff (latency delta, DB query count delta, resolved anomalies).',
+      'Re-fires the captured HTTP request against the running local server and returns the before/after TraceDiff (latency delta, DB query delta, resolved anomalies).',
     requestJson: `{
   "jsonrpc": "2.0",
   "id": 3,
@@ -121,17 +118,16 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
       "route": "/api/orders",
       "statusCode": 200,
       "durationMs": 428.4,
-      "anomalyTypes": ["N_PLUS_ONE"],
-      "replayable": true
+      "anomalyTypes": ["N_PLUS_ONE"]
     }
   ]
 }`,
   },
   {
     name: 'nerve_inspect_trace',
-    tagline: 'Full span tree, SQL attributes & stack frames',
+    tagline: 'Inspect full AsyncLocalStorage span tree & stacks',
     description:
-      'Inspects a trace in full detail, including nested AsyncLocalStorage span tree, normalized SQL/HTTP attributes, runtime metrics, and error stacks.',
+      'Inspects a specific trace in full detail, including nested span tree, normalized SQL/HTTP attributes, runtime metrics, and error stacks.',
     requestJson: `{
   "jsonrpc": "2.0",
   "id": 5,
@@ -144,37 +140,10 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
     responseJson: `{
   "id": "tr_62c1b09d",
   "route": "GET /api/checkout",
-  "durationMs": 512.0,
+  "durationMs": 542.0,
   "runtime": { "eventLoopMaxLagMs": 3.4, "heapDeltaMb": 1.8 },
   "spanCount": 5,
   "anomalies": ["WATERFALL"]
-}`,
-  },
-  {
-    name: 'nerve_get_route_stats',
-    tagline: 'Live per-endpoint p50 / p95 / error telemetry',
-    description:
-      'Aggregates per-endpoint performance metrics across the 300-trace in-memory ring buffer: call count, p50, p95, max latency, error rate, and average DB queries.',
-    requestJson: `{
-  "jsonrpc": "2.0",
-  "id": 6,
-  "method": "tools/call",
-  "params": {
-    "name": "nerve_get_route_stats",
-    "arguments": { "sortBy": "p95" }
-  }
-}`,
-    responseJson: `{
-  "routes": [
-    {
-      "route": "GET /api/checkout",
-      "count": 14,
-      "p50Ms": 492.0,
-      "p95Ms": 538.4,
-      "avgDbQueries": 4.0,
-      "errorRate": 0
-    }
-  ]
 }`,
   },
 ];
@@ -213,13 +182,13 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'claudeCode',
     label: 'Claude Code',
-    transport: 'CLI registration + HTTP fallback http://127.0.0.1:4319/mcp',
+    transport: 'CLI add + live HTTP JSON-RPC on 127.0.0.1:4319/mcp',
     fileHint: 'terminal',
     lang: 'bash',
     snippet: `claude mcp add nerve -- npx -y nerve-xray mcp --port 4319
 
-# Or connect directly to the embedded HTTP JSON-RPC endpoint:
-# POST http://127.0.0.1:4319/mcp  |  GET http://127.0.0.1:4319/mcp/info`,
+# Direct HTTP JSON-RPC endpoint is also exposed on port 4319:
+# POST http://127.0.0.1:4319/mcp`,
   },
   {
     id: 'geminiCli',
@@ -237,10 +206,25 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
 }`,
   },
   {
-    id: 'cursorWindsurf',
-    label: 'Cursor & Windsurf',
+    id: 'cursor',
+    label: 'Cursor',
     transport: 'stdio bridge · .cursor/mcp.json',
     fileHint: '.cursor/mcp.json',
+    lang: 'json',
+    snippet: `{
+  "mcpServers": {
+    "nerve": {
+      "command": "npx",
+      "args": ["-y", "nerve-xray", "mcp", "--port", "4319"]
+    }
+  }
+}`,
+  },
+  {
+    id: 'windsurf',
+    label: 'Windsurf',
+    transport: 'stdio bridge · ~/.codeium/windsurf/mcp_config.json',
+    fileHint: '~/.codeium/windsurf/mcp_config.json',
     lang: 'json',
     snippet: `{
   "mcpServers": {
