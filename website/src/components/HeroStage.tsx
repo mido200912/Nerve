@@ -185,8 +185,11 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
             className="font-display font-semibold leading-[0.98] tracking-tightest text-ink"
             style={{ fontSize: 'clamp(2.65rem, 5.6vw, 4.9rem)' }}
           >
-            Your backend has a{' '}
-            <span className="font-serif font-normal italic text-crimson">pulse.</span>
+            Your backend{' '}
+            <span className="whitespace-nowrap">
+              has a{' '}
+              <span className="font-serif font-normal italic text-crimson">pulse.</span>
+            </span>
             <span className="block text-ink-muted">
               Most tools only show the autopsy.
             </span>
