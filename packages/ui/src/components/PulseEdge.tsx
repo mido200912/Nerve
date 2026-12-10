@@ -150,12 +150,15 @@ export function PulseEdge({
           ref={(el) => {
             circleRefs.current[idx] = el;
           }}
-          r={tone === 'critical' ? 3.5 : 2.8}
+          r={tone === 'critical' ? 3.8 : 3}
           fill={color}
+          stroke="#ffffff"
+          strokeWidth={0.6}
+          strokeOpacity={0.7}
           style={{
             opacity: 0,
             pointerEvents: 'none',
-            filter: `drop-shadow(0 0 6px ${color})`,
+            filter: `drop-shadow(0 0 7px ${color})`,
           }}
         />
       ))}

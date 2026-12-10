@@ -464,6 +464,8 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
   const stressResult = useTraceStore((s) => s.stressResult);
   const stressError = useTraceStore((s) => s.stressError);
   const [copiedAllTrace, setCopiedAllTrace] = useState(false);
+  const [copiedCurl, setCopiedCurl] = useState(false);
+  const [metaTab, setMetaTab] = useState<'overview' | 'anomalies' | 'headers'>('overview');
 
   const isOpen = Boolean(trace && selection);
 
@@ -692,20 +694,30 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
 
     const headerEntries = Object.entries(trace.metadata.headers);
     const queryEntries = Object.entries(trace.metadata.query);
+    const curlTarget = (() => {
+      const host = trace.metadata.headers['host'] || '127.0.0.1:4319';
+      const qs =
+        queryEntries.length > 0
+          ? `?${queryEntries
+              .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+              .join('&')}`
+          : '';
+      return `curl -i -X ${trace.method} "http://${host}${trace.route}${qs}"`;
+    })();
 
     return (
       <div className="space-y-4">
-        <div className="rounded-xl bg-charcoal border border-line p-3 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs font-semibold text-zinc-100">
+        <div className="rounded-xl bg-charcoal border border-line panel-rim p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-xs font-semibold text-zinc-100 truncate">
               {trace.method} {trace.route}
             </span>
-            <span className="font-mono text-xs text-zinc-300">
+            <span className="font-mono text-xs text-zinc-300 shrink-0">
               HTTP {trace.statusCode}
             </span>
           </div>
           <div className="text-xs text-zinc-400 font-mono">
-            Total duration: {formatMs(trace.durationMs)} · {trace.spans.length} spans
+            {formatMs(trace.durationMs)} · {trace.spans.length} spans
             {trace.runtime &&
               ` · ${trace.runtime.eventLoopMaxLagMs.toFixed(1)}ms lag · ${trace.runtime.heapDeltaMb >= 0 ? '+' : ''}${trace.runtime.heapDeltaMb} MB`}
             {typeof trace.responseBytes === 'number' &&
@@ -722,7 +734,7 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
                   type="button"
                   disabled={Boolean(replayingTraceId) || Boolean(stressRunningTraceId)}
                   onClick={() => void replayTrace(trace.id)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-colors duration-150 active:scale-[0.97]"
                 >
                   {replayingTraceId === trace.id ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
@@ -735,7 +747,7 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
                   type="button"
                   disabled={Boolean(replayingTraceId) || Boolean(stressRunningTraceId)}
                   onClick={() => void runStressReplay(trace.id, 25)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-medium text-amber-200 transition-all duration-150 active:scale-[0.97]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-medium text-amber-200 transition-colors duration-150 active:scale-[0.97]"
                 >
                   {stressRunningTraceId === trace.id ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
@@ -746,6 +758,24 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
                 </button>
               </>
             )}
+
+            <button
+              type="button"
+              onClick={async () => {
+                if (await copyToClipboard(curlTarget)) {
+                  setCopiedCurl(true);
+                  window.setTimeout(() => setCopiedCurl(false), 1600);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-obsidian hover:bg-surface border border-line text-xs font-mono text-zinc-300 transition-colors active:scale-[0.97]"
+            >
+              {copiedCurl ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} />
+              ) : (
+                <Terminal className="w-3.5 h-3.5 text-zinc-400" strokeWidth={1.5} />
+              )}
+              <span>{copiedCurl ? 'Copied cURL' : 'Copy cURL'}</span>
+            </button>
 
             {trace.anomalies.length >= 2 && (
               <button
@@ -761,7 +791,7 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
                     window.setTimeout(() => setCopiedAllTrace(false), 1600);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors duration-150 active:scale-[0.97]"
               >
                 {copiedAllTrace ? (
                   <>
@@ -777,6 +807,7 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
               </button>
             )}
           </div>
+
           {stressError && (
             <div className="rounded-lg border border-crimson/40 bg-crimson/10 px-2.5 py-1.5 text-[11px] font-mono text-red-200">
               {stressError}
@@ -807,50 +838,132 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
           )}
         </div>
 
-        {trace.anomalies.map((a) => (
-          <AnomalyDiagnosticCard
-            key={a.id}
-            trace={trace}
-            anomaly={a}
-            onSelectSpan={selectSpan}
-          />
-        ))}
+        {/* Segmented tabs inside Trace Metadata */}
+        <div className="grid grid-cols-3 gap-1 bg-obsidian border border-line rounded-lg p-0.5 text-[11px] font-medium">
+          <button
+            type="button"
+            onClick={() => setMetaTab('overview')}
+            className={`py-1 rounded-md transition-colors ${
+              metaTab === 'overview'
+                ? 'bg-surface text-zinc-100 panel-rim'
+                : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => setMetaTab('anomalies')}
+            className={`py-1 rounded-md transition-colors ${
+              metaTab === 'anomalies'
+                ? 'bg-surface text-zinc-100 panel-rim'
+                : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            Issues ({trace.anomalies.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMetaTab('headers')}
+            className={`py-1 rounded-md transition-colors ${
+              metaTab === 'headers'
+                ? 'bg-surface text-zinc-100 panel-rim'
+                : 'text-zinc-500 hover:text-zinc-300'
+            }`}
+          >
+            Headers ({headerEntries.length + queryEntries.length})
+          </button>
+        </div>
 
-        {headerEntries.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-              Request Headers (Redacted)
-            </div>
-            <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
-              {headerEntries.map(([k, v]) => (
-                <div
-                  key={k}
-                  className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
-                >
-                  <span className="text-zinc-500 shrink-0">{k}</span>
-                  <span className="text-zinc-200 text-right break-all">{v}</span>
+        {metaTab === 'overview' && (
+          <div className="space-y-3">
+            <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60 text-[11px] font-mono">
+              <div className="px-2.5 py-1.5 flex justify-between gap-2">
+                <span className="text-zinc-500">Trace ID</span>
+                <span className="text-zinc-200 truncate">{trace.id}</span>
+              </div>
+              {trace.traceparent && (
+                <div className="px-2.5 py-1.5 flex justify-between gap-2">
+                  <span className="text-zinc-500">traceparent</span>
+                  <span className="text-zinc-200 truncate">{trace.traceparent}</span>
                 </div>
-              ))}
+              )}
+              {trace.parentTraceId && (
+                <div className="px-2.5 py-1.5 flex justify-between gap-2">
+                  <span className="text-zinc-500">Parent Trace</span>
+                  <span className="text-zinc-200 truncate">{trace.parentTraceId}</span>
+                </div>
+              )}
             </div>
+            {trace.anomalies.slice(0, 2).map((a) => (
+              <AnomalyDiagnosticCard
+                key={a.id}
+                trace={trace}
+                anomaly={a}
+                onSelectSpan={selectSpan}
+              />
+            ))}
           </div>
         )}
 
-        {queryEntries.length > 0 && (
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-              Query Parameters
-            </div>
-            <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
-              {queryEntries.map(([k, v]) => (
-                <div
-                  key={k}
-                  className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
-                >
-                  <span className="text-zinc-500 shrink-0">{k}</span>
-                  <span className="text-zinc-200 text-right break-all">{v}</span>
+        {metaTab === 'anomalies' && (
+          <div className="space-y-3">
+            {trace.anomalies.length === 0 ? (
+              <p className="text-xs text-emerald-400 font-mono py-4 text-center">
+                Zero anomalies detected on this request.
+              </p>
+            ) : (
+              trace.anomalies.map((a) => (
+                <AnomalyDiagnosticCard
+                  key={a.id}
+                  trace={trace}
+                  anomaly={a}
+                  onSelectSpan={selectSpan}
+                />
+              ))
+            )}
+          </div>
+        )}
+
+        {metaTab === 'headers' && (
+          <div className="space-y-3">
+            {headerEntries.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                  Request Headers (Redacted)
                 </div>
-              ))}
-            </div>
+                <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
+                  {headerEntries.map(([k, v]) => (
+                    <div
+                      key={k}
+                      className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
+                    >
+                      <span className="text-zinc-500 shrink-0">{k}</span>
+                      <span className="text-zinc-200 text-right break-all">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {queryEntries.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                  Query Parameters
+                </div>
+                <div className="rounded-lg border border-line bg-charcoal divide-y divide-line/60">
+                  {queryEntries.map(([k, v]) => (
+                    <div
+                      key={k}
+                      className="px-2.5 py-1.5 flex items-start justify-between gap-3 text-[11px] font-mono"
+                    >
+                      <span className="text-zinc-500 shrink-0">{k}</span>
+                      <span className="text-zinc-200 text-right break-all">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -858,7 +971,7 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
   };
 
   return (
-    <aside className="absolute top-0 right-0 bottom-0 z-30 w-[420px] max-w-full bg-zinc-950/85 backdrop-blur-md border-l border-line flex flex-col shadow-2xl animate-drawer-in">
+    <aside className="absolute top-0 right-0 bottom-0 z-30 w-[430px] max-w-full glass-hud border-l border-line flex flex-col animate-drawer-in">
       <div className="h-11 shrink-0 px-4 border-b border-line flex items-center justify-between">
         <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400">
           {selection.type === 'span'

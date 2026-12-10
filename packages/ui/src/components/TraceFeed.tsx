@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { AlertTriangle, Check, Copy, Radio, Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, Copy, Radio, Search } from 'lucide-react';
+import type { Trace } from '@nerve-xray/shared';
 import { useShallow } from 'zustand/react/shallow';
 import { useNow } from '../hooks/useNow';
-import { useTraceStore } from '../store/useTraceStore';
+import { useTraceStore, type FeedFilter } from '../store/useTraceStore';
 import { buildBulkAiFixPrompt, collectUniqueIssues } from '../utils/aiPromptGen';
 import { copyToClipboard } from '../utils/clipboard';
 import { formatMs, relativeTime } from '../utils/format';
@@ -17,22 +18,102 @@ const METHOD_BADGE: Record<string, string> = {
   TASK: 'text-zinc-300 bg-zinc-800 border-zinc-700',
 };
 
+function LatencySparklineStrip({ traces }: { traces: Trace[] }) {
+  const recent = useMemo(() => [...traces.slice(0, 32)].reverse(), [traces]);
+  if (recent.length < 2) return null;
+
+  const w = 260;
+  const h = 28;
+  const padY = 4;
+  const maxDur = Math.max(...recent.map((t) => t.durationMs), 10);
+
+  const coords = recent.map((t, i) => {
+    const x = (i / Math.max(1, recent.length - 1)) * w;
+    const norm = Math.min(1, t.durationMs / maxDur);
+    const y = h - padY - norm * (h - padY * 2);
+    return { x, y, trace: t, tone: traceTone(t) };
+  });
+
+  const points = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const avgMs =
+    recent.reduce((sum, t) => sum + t.durationMs, 0) / Math.max(1, recent.length);
+
+  return (
+    <div className="px-3 pt-2.5 pb-2 border-b border-line bg-obsidian/45">
+      <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 mb-1">
+        <span>Latency pulse ({recent.length})</span>
+        <span>
+          avg {formatMs(avgMs)} · max {formatMs(maxDur)}
+        </span>
+      </div>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="w-full h-7 overflow-visible"
+        aria-hidden="true"
+      >
+        <polyline
+          fill="none"
+          stroke="#3f3f46"
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          points={points}
+        />
+        {coords.map((c) => {
+          const dotColor =
+            c.tone === 'critical'
+              ? '#ef4444'
+              : c.tone === 'warning'
+                ? '#f59e0b'
+                : '#10b981';
+          return (
+            <circle
+              key={c.trace.id}
+              cx={c.x}
+              cy={c.y}
+              r={c.tone === 'critical' ? 2.4 : 1.7}
+              fill={dotColor}
+            />
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
 export function TraceFeed() {
   const now = useNow(1000);
   const traces = useTraceStore((s) => s.traces);
   const liveList = useTraceStore(useShallow((s) => Object.values(s.live)));
   const selectedTraceId = useTraceStore((s) => s.selectedTraceId);
   const search = useTraceStore((s) => s.search);
-  const anomaliesOnly = useTraceStore((s) => s.anomaliesOnly);
+  const feedFilter = useTraceStore((s) => s.feedFilter);
   const projectRoot = useTraceStore((s) => s.projectRoot);
   const setSearch = useTraceStore((s) => s.setSearch);
-  const setAnomaliesOnly = useTraceStore((s) => s.setAnomaliesOnly);
+  const setFeedFilter = useTraceStore((s) => s.setFeedFilter);
   const selectTrace = useTraceStore((s) => s.selectTrace);
   const hasDemo = useTraceStore((s) => s.demoEndpoints.length > 0);
   const [copiedAll, setCopiedAll] = useState(false);
 
-  const uniqueIssues = collectUniqueIssues(traces);
+  const uniqueIssues = useMemo(() => collectUniqueIssues(traces), [traces]);
   const issueCount = uniqueIssues.length;
+
+  const counts = useMemo(() => {
+    let issues = 0;
+    let errors = 0;
+    let slow = 0;
+    for (const t of traces) {
+      if (t.anomalies.length > 0 || t.statusCode >= 500) issues += 1;
+      if (t.statusCode >= 500 || t.status === 'error') errors += 1;
+      if (t.durationMs >= 200) slow += 1;
+    }
+    return { all: traces.length, anomalies: issues, errors, slow };
+  }, [traces]);
+
+  const maxDurationMs = useMemo(
+    () => Math.max(...traces.map((t) => t.durationMs), 1),
+    [traces],
+  );
 
   const handleCopyAllIssues = async () => {
     const prompt = buildBulkAiFixPrompt(traces, {
@@ -49,7 +130,13 @@ export function TraceFeed() {
   const query = search.trim().toLowerCase();
 
   const filteredTraces = traces.filter((t) => {
-    if (anomaliesOnly && t.anomalies.length === 0 && t.statusCode < 500) {
+    if (feedFilter === 'anomalies' && t.anomalies.length === 0 && t.statusCode < 500) {
+      return false;
+    }
+    if (feedFilter === 'errors' && t.statusCode < 500 && t.status !== 'error') {
+      return false;
+    }
+    if (feedFilter === 'slow' && t.durationMs < 200) {
       return false;
     }
     if (!query) return true;
@@ -64,7 +151,7 @@ export function TraceFeed() {
   });
 
   const filteredLive = liveList.filter((l) => {
-    if (anomaliesOnly) return false;
+    if (feedFilter !== 'all') return false;
     if (!query) return true;
     return (
       l.method.toLowerCase().includes(query) ||
@@ -72,10 +159,19 @@ export function TraceFeed() {
     );
   });
 
+  const filterTabs: Array<{ id: FeedFilter; label: string; count: number }> = [
+    { id: 'all', label: 'All', count: counts.all },
+    { id: 'anomalies', label: 'Issues', count: counts.anomalies },
+    { id: 'errors', label: '5xx', count: counts.errors },
+    { id: 'slow', label: 'Slow', count: counts.slow },
+  ];
+
   return (
-    <aside className="w-[300px] shrink-0 border-r border-line bg-charcoal flex flex-col min-h-0">
-      {/* Search + Filter header */}
-      <div className="p-3 border-b border-line space-y-2.5">
+    <aside className="w-[308px] shrink-0 border-r border-line bg-charcoal flex flex-col min-h-0">
+      <LatencySparklineStrip traces={traces} />
+
+      {/* Search + Segmented Filter Strip */}
+      <div className="p-3 border-b border-line space-y-2">
         <div className="relative">
           <Search
             className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -90,29 +186,36 @@ export function TraceFeed() {
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAnomaliesOnly(!anomaliesOnly)}
-          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs transition-all duration-150 active:scale-[0.98] ${
-            anomaliesOnly
-              ? 'border-crimson/50 bg-crimson/10 text-red-200'
-              : 'border-line bg-obsidian/60 text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          <span className="flex items-center gap-1.5 font-medium">
-            <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Anomalies only
-          </span>
-          <span className="font-mono text-[10px]">
-            {traces.filter((t) => t.anomalies.length > 0).length}
-          </span>
-        </button>
+        <div className="grid grid-cols-4 gap-1 bg-obsidian border border-line rounded-lg p-0.5">
+          {filterTabs.map((tab) => {
+            const active = feedFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFeedFilter(tab.id)}
+                className={`flex items-center justify-center gap-1 py-1 px-1 rounded-md text-[10px] font-medium transition-colors ${
+                  active
+                    ? tab.id === 'anomalies' || tab.id === 'errors'
+                      ? 'bg-crimson/20 text-red-200'
+                      : 'bg-surface text-zinc-100 panel-rim'
+                    : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.count > 0 && (
+                  <span className="font-mono text-[9px] opacity-75">{tab.count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
         {issueCount > 0 && (
           <button
             type="button"
             onClick={() => void handleCopyAllIssues()}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.98]"
+            className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors active:scale-[0.98]"
           >
             <span className="flex items-center gap-1.5">
               {copiedAll ? (
@@ -141,8 +244,8 @@ export function TraceFeed() {
               key={item.id}
               type="button"
               onClick={() => selectTrace(item.id)}
-              className={`w-full text-left px-3 py-2.5 relative transition-colors hover:bg-zinc-900/70 animate-feed-in ${
-                isSelected ? 'bg-zinc-900/90' : ''
+              className={`w-full text-left px-3 py-2.5 relative transition-colors hover:bg-surface/60 animate-feed-in ${
+                isSelected ? 'bg-surface' : ''
               }`}
             >
               {isSelected && (
@@ -189,18 +292,24 @@ export function TraceFeed() {
               : tone === 'warning'
                 ? 'text-amber-400'
                 : 'text-emerald-400';
+          const heatPct = Math.max(
+            3,
+            Math.min(100, Math.round((trace.durationMs / maxDurationMs) * 100)),
+          );
 
           return (
             <button
               key={trace.id}
               type="button"
               onClick={() => selectTrace(trace.id)}
-              className={`w-full text-left px-3 py-2.5 relative transition-colors hover:bg-zinc-900/70 animate-feed-in ${
-                isSelected ? 'bg-zinc-900/90' : ''
+              className={`w-full text-left px-3 py-2.5 relative transition-colors hover:bg-surface/65 animate-feed-in ${
+                isSelected ? 'bg-surface' : ''
               }`}
             >
               {isSelected && (
-                <span className={`absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r ${barColor}`} />
+                <span
+                  className={`absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r ${barColor}`}
+                />
               )}
 
               <div className="flex items-center justify-between gap-2">
@@ -254,19 +363,36 @@ export function TraceFeed() {
                       +{trace.anomalies.length - 2}
                     </span>
                   )}
+                  {typeof trace.llmCostUsd === 'number' && trace.llmCostUsd > 0 && (
+                    <span className="font-mono text-[9px] px-1 py-px rounded bg-violet-500/15 text-violet-300 border border-violet-500/30">
+                      ${trace.llmCostUsd.toFixed(4)}
+                    </span>
+                  )}
+                  {typeof trace.responseBytes === 'number' &&
+                    trace.responseBytes >= 65536 && (
+                      <span className="font-mono text-[9px] text-zinc-400">
+                        {Math.round(trace.responseBytes / 1024)}KB
+                      </span>
+                    )}
                 </div>
 
-                <span className="text-zinc-500 shrink-0">
+                <span className="text-zinc-500 text-[10px] shrink-0">
                   {relativeTime(trace.startedAt, now)}
                 </span>
               </div>
+
+              {/* Relative latency heat hairline */}
+              <div
+                className={`absolute bottom-0 left-0 h-[1.5px] opacity-35 ${barColor}`}
+                style={{ width: `${heatPct}%` }}
+              />
             </button>
           );
         })}
 
         {filteredLive.length === 0 && filteredTraces.length === 0 && (
           <div className="p-6 text-center space-y-3">
-            <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-line mx-auto flex items-center justify-center text-zinc-500">
+            <div className="w-9 h-9 rounded-xl bg-surface border border-line mx-auto flex items-center justify-center text-zinc-500">
               <Radio className="w-4 h-4" strokeWidth={1.5} />
             </div>
             <div className="space-y-1">
@@ -278,7 +404,7 @@ export function TraceFeed() {
                   ? hasDemo
                     ? 'Send traffic to your instrumented server or trigger a scenario below.'
                     : 'Send traffic to your Node.js server instrumented with Nerve.'
-                  : 'Try clearing your search filter or toggling anomalies only.'}
+                  : 'Try switching filter tabs or clearing the search box.'}
               </p>
             </div>
             {traces.length === 0 && (
@@ -290,9 +416,9 @@ export function TraceFeed() {
         )}
       </div>
 
-      {/* Buffer footer */}
-      <div className="px-3 py-2 border-t border-line flex items-center justify-between text-[11px] text-zinc-500 font-mono">
-        <span>Ring buffer</span>
+      {/* Footer with keyboard hints */}
+      <div className="px-3 py-2 border-t border-line bg-obsidian/50 flex items-center justify-between text-[10px] text-zinc-500 font-mono">
+        <span>j/k nav · Space pause</span>
         <span>{traces.length} / 300</span>
       </div>
     </aside>

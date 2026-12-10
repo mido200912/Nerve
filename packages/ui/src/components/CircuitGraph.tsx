@@ -8,15 +8,61 @@ import {
   useReactFlow,
   type NodeMouseHandler,
 } from '@xyflow/react';
-import { Layers, Loader2, Play, Radio, RotateCcw } from 'lucide-react';
+import { Check, Copy, Gauge, Info, Layers, Loader2, Play, Radio, RotateCcw } from 'lucide-react';
 import type { Trace } from '@nerve-xray/shared';
 import { ReplayContext } from '../context/ReplayContext';
 import { useTraceStore } from '../store/useTraceStore';
+import { copyToClipboard } from '../utils/clipboard';
 import { formatMs } from '../utils/format';
 import { buildGraph, type CircuitFlowNode } from '../utils/graphBuilder';
 import { traceTone } from '../utils/tone';
 import { CircuitNode } from './CircuitNode';
 import { PulseEdge } from './PulseEdge';
+
+function TimeCompositionBar({ trace }: { trace: Trace }) {
+  const breakdown = useMemo(() => {
+    let db = 0;
+    let http = 0;
+    let llm = 0;
+    for (const s of trace.spans) {
+      if (s.kind === 'db') db += s.durationMs;
+      else if (s.kind === 'http-out') http += s.durationMs;
+      else if (s.kind === 'llm') llm += s.durationMs;
+    }
+    const ioSum = db + http + llm;
+    const total = Math.max(trace.durationMs, ioSum, 1);
+    const app = Math.max(0, total - ioSum);
+    return {
+      dbPct: Math.round((db / total) * 100),
+      httpPct: Math.round((http / total) * 100),
+      llmPct: Math.round((llm / total) * 100),
+      appPct: Math.max(0, 100 - Math.round((ioSum / total) * 100)),
+      title: `DB ${formatMs(db)} · HTTP ${formatMs(http)}${llm > 0 ? ` · LLM ${formatMs(llm)}` : ''} · App ${formatMs(app)}`,
+    };
+  }, [trace]);
+
+  return (
+    <div
+      title={breakdown.title}
+      className="hidden lg:flex items-center gap-2 pl-2 border-l border-line"
+    >
+      <div className="w-20 h-1.5 rounded-full bg-obsidian overflow-hidden flex">
+        {breakdown.dbPct > 0 && (
+          <div className="h-full bg-sky-400/85" style={{ width: `${breakdown.dbPct}%` }} />
+        )}
+        {breakdown.httpPct > 0 && (
+          <div className="h-full bg-indigo-400/85" style={{ width: `${breakdown.httpPct}%` }} />
+        )}
+        {breakdown.llmPct > 0 && (
+          <div className="h-full bg-violet-400/90" style={{ width: `${breakdown.llmPct}%` }} />
+        )}
+        {breakdown.appPct > 0 && (
+          <div className="h-full bg-emerald-500/65" style={{ width: `${breakdown.appPct}%` }} />
+        )}
+      </div>
+    </div>
+  );
+}
 
 const nodeTypes = {
   circuit: CircuitNode,
@@ -40,6 +86,8 @@ function CircuitCanvasInner({
   const triggerReplay = useTraceStore((s) => s.triggerReplay);
   const replayTrace = useTraceStore((s) => s.replayTrace);
   const replayingTraceId = useTraceStore((s) => s.replayingTraceId);
+  const runStressReplay = useTraceStore((s) => s.runStressReplay);
+  const stressRunningTraceId = useTraceStore((s) => s.stressRunningTraceId);
   const setSelection = useTraceStore((s) => s.setSelection);
   const selection = useTraceStore((s) => s.selection);
 
@@ -116,9 +164,22 @@ function CircuitCanvasInner({
   const hasNPlusOne = trace.anomalies.some((a) => a.type === 'N_PLUS_ONE');
   const tone = traceTone(trace);
 
+  const studioGlow =
+    tone === 'critical'
+      ? 'radial-gradient(circle at 50% 45%, rgba(196, 30, 58, 0.09), transparent 68%)'
+      : tone === 'warning'
+        ? 'radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.065), transparent 68%)'
+        : 'radial-gradient(circle at 50% 45%, rgba(16, 185, 129, 0.055), transparent 68%)';
+
   return (
     <ReplayContext.Provider value={replayValue}>
       <div className="relative w-full h-full">
+        {/* State-reactive optical studio floor light */}
+        <div
+          className="absolute inset-0 pointer-events-none transition-opacity duration-300"
+          style={{ background: studioGlow }}
+        />
+
         {/* Hidden glow filter defs */}
         <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
           <defs>
@@ -132,8 +193,8 @@ function CircuitCanvasInner({
           </defs>
         </svg>
 
-        {/* Floating toolbar */}
-        <div className="absolute top-3 left-3 z-10 flex items-center gap-2 bg-zinc-950/80 backdrop-blur-md border border-line rounded-xl px-3 py-1.5 shadow-lg">
+        {/* Floating glass HUD toolbar */}
+        <div className="absolute top-3 left-3 right-3 z-10 flex items-center gap-2 glass-hud border border-line rounded-xl px-3 py-1.5 flex-wrap max-w-fit">
           <span className="font-mono text-xs font-semibold text-zinc-100">
             {trace.method} {trace.route}
           </span>
@@ -152,41 +213,67 @@ function CircuitCanvasInner({
             {formatMs(trace.durationMs)}
           </span>
 
-          <div className="h-3.5 w-px bg-line mx-1" />
+          <TimeCompositionBar trace={trace} />
+
+          <div className="h-3.5 w-px bg-line mx-0.5" />
 
           <button
             type="button"
             onClick={triggerReplay}
-            className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-line text-xs text-zinc-200 transition-all duration-150 active:scale-[0.97]"
+            className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-surface hover:bg-zinc-800 border border-line text-xs text-zinc-200 transition-colors duration-150 active:scale-[0.97]"
           >
             <Play className="w-3 h-3" strokeWidth={1.5} />
             Replay Signal
           </button>
 
           {!isLive && trace.replayable && (
-            <button
-              type="button"
-              disabled={Boolean(replayingTraceId)}
-              onClick={() => void replayTrace(trace.id)}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs text-emerald-200 transition-all duration-150 active:scale-[0.97] disabled:opacity-60"
-            >
-              {replayingTraceId === trace.id ? (
-                <Loader2 className="w-3 h-3 animate-spin" strokeWidth={1.5} />
-              ) : (
-                <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
-              )}
-              <span>Replay &amp; Compare</span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={Boolean(replayingTraceId) || Boolean(stressRunningTraceId)}
+                onClick={() => void replayTrace(trace.id)}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs text-emerald-200 transition-colors duration-150 active:scale-[0.97] disabled:opacity-60"
+              >
+                {replayingTraceId === trace.id ? (
+                  <Loader2 className="w-3 h-3 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <RotateCcw className="w-3 h-3" strokeWidth={1.5} />
+                )}
+                <span>Replay &amp; Compare</span>
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(replayingTraceId) || Boolean(stressRunningTraceId)}
+                onClick={() => void runStressReplay(trace.id, 25)}
+                className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/35 text-xs text-amber-200 transition-colors duration-150 active:scale-[0.97] disabled:opacity-60"
+              >
+                {stressRunningTraceId === trace.id ? (
+                  <Loader2 className="w-3 h-3 animate-spin" strokeWidth={1.5} />
+                ) : (
+                  <Gauge className="w-3 h-3" strokeWidth={1.5} />
+                )}
+                <span>Stress &times;25</span>
+              </button>
+            </>
           )}
+
+          <button
+            type="button"
+            onClick={() => setSelection({ type: 'trace' })}
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-surface hover:bg-zinc-800 border border-line text-xs text-zinc-300 transition-colors duration-150 active:scale-[0.97]"
+          >
+            <Info className="w-3 h-3" strokeWidth={1.5} />
+            <span className="hidden sm:inline">Inspector</span>
+          </button>
 
           {hasNPlusOne && (
             <button
               type="button"
               onClick={toggleGroupNPlusOne}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs transition-all duration-150 active:scale-[0.97] ${
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs transition-colors duration-150 active:scale-[0.97] ${
                 groupNPlusOne
                   ? 'bg-crimson/15 border-crimson/40 text-red-200'
-                  : 'bg-zinc-900 border-line text-zinc-300 hover:bg-zinc-800'
+                  : 'bg-surface border-line text-zinc-300 hover:bg-zinc-800'
               }`}
             >
               <Layers className="w-3 h-3" strokeWidth={1.5} />
@@ -223,31 +310,47 @@ export function CircuitGraph({
   isLive: boolean;
 }) {
   const hasDemo = useTraceStore((s) => s.demoEndpoints.length > 0);
+  const [copiedCmd, setCopiedCmd] = useState(false);
 
   if (!trace) {
+    const cmd = 'npx nerve-xray run -- npm run dev';
     return (
       <div className="w-full h-full flex items-center justify-center bg-obsidian relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-60 pointer-events-none"
           style={{
-            backgroundImage: 'radial-gradient(#18181B 1.2px, transparent 1.2px)',
+            backgroundImage: 'radial-gradient(#16161C 1.2px, transparent 1.2px)',
             backgroundSize: '22px 22px',
           }}
         />
-        <div className="relative z-10 text-center space-y-2.5 max-w-md px-6">
-          <div className="w-11 h-11 rounded-2xl bg-charcoal border border-line mx-auto flex items-center justify-center text-zinc-400">
+        <div className="relative z-10 text-center space-y-3 max-w-md px-6">
+          <div className="w-11 h-11 rounded-2xl bg-charcoal border border-line panel-rim mx-auto flex items-center justify-center text-zinc-400">
             <Radio className="w-5 h-5" strokeWidth={1.5} />
           </div>
-          <h2 className="text-sm font-medium text-zinc-200">Waiting for signal</h2>
+          <h2 className="text-sm font-semibold text-zinc-100">Waiting for signal</h2>
           <p className="text-xs text-zinc-500 leading-relaxed">
             {hasDemo
               ? 'Fire a scenario from the bar below or send an HTTP request to your instrumented backend to illuminate the live execution circuit.'
               : 'Send an HTTP request to your instrumented Node.js backend to illuminate the live execution circuit in real time.'}
           </p>
           {!hasDemo && (
-            <pre className="font-mono text-[11px] text-zinc-400 bg-charcoal/80 border border-line rounded-lg px-3 py-2 inline-block">
-              npx nerve-xray run -- npm run dev
-            </pre>
+            <button
+              type="button"
+              onClick={async () => {
+                if (await copyToClipboard(cmd)) {
+                  setCopiedCmd(true);
+                  window.setTimeout(() => setCopiedCmd(false), 1600);
+                }
+              }}
+              className="inline-flex items-center gap-2 font-mono text-[11px] text-zinc-300 bg-charcoal hover:bg-surface border border-line panel-rim rounded-lg px-3 py-2 transition-colors"
+            >
+              <span>$ {cmd}</span>
+              {copiedCmd ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-zinc-500" strokeWidth={1.5} />
+              )}
+            </button>
           )}
         </div>
       </div>

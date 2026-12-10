@@ -121,7 +121,7 @@ export function DemoControlBar() {
 
   return (
     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 max-w-[96%]">
-      <div className="bg-zinc-950/85 backdrop-blur-md border border-line rounded-full px-2 py-1.5 shadow-2xl flex items-center gap-1.5 overflow-x-auto">
+      <div className="glass-hud border border-line rounded-full px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto">
         {demoEndpoints.map((url, idx) => {
           const meta = getScenarioMeta(url);
           const isLoading = pendingUrl === url;

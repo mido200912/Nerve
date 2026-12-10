@@ -81,6 +81,8 @@ function readStoredAiAgent(): SupportedAIAgent {
     : 'antigravity';
 }
 
+export type FeedFilter = 'all' | 'anomalies' | 'errors' | 'slow';
+
 export interface TraceState {
   connection: 'connecting' | 'open' | 'closed';
   traces: Trace[];
@@ -92,11 +94,13 @@ export interface TraceState {
   pending: Trace[];
   followLatest: boolean;
   anomaliesOnly: boolean;
+  feedFilter: FeedFilter;
   search: string;
   editor: EditorId;
   customEditorCommand: string;
   aiAgent: SupportedAIAgent;
   connectModalOpen: boolean;
+  commandPaletteOpen: boolean;
   runtimeHealth: { eventLoopLagMs: number; heapUsedMb: number };
   replayDiff: TraceDiff | null;
   replayingTraceId: string | null;
@@ -118,11 +122,13 @@ export interface TraceState {
   togglePaused: () => void;
   setFollowLatest: (follow: boolean) => void;
   setAnomaliesOnly: (only: boolean) => void;
+  setFeedFilter: (filter: FeedFilter) => void;
   setSearch: (search: string) => void;
   setEditor: (editor: EditorId) => void;
   setCustomEditorCommand: (cmd: string) => void;
   setAiAgent: (agent: SupportedAIAgent) => void;
   setConnectModalOpen: (open: boolean) => void;
+  setCommandPaletteOpen: (open: boolean) => void;
   clearReplayDiff: () => void;
   clearStressResult: () => void;
   replayTrace: (traceId: string) => Promise<void>;
@@ -145,6 +151,7 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   pending: [],
   followLatest: true,
   anomaliesOnly: false,
+  feedFilter: 'all',
   search: '',
   editor: typeof window !== 'undefined' ? readStoredEditor() : 'vscode',
   customEditorCommand:
@@ -153,6 +160,7 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
       : 'code --goto {file}:{line}:{col}',
   aiAgent: typeof window !== 'undefined' ? readStoredAiAgent() : 'antigravity',
   connectModalOpen: false,
+  commandPaletteOpen: false,
   runtimeHealth: { eventLoopLagMs: 0, heapUsedMb: 0 },
   replayDiff: null,
   replayingTraceId: null,
@@ -348,7 +356,10 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
     }),
 
   setFollowLatest: (followLatest) => set({ followLatest }),
-  setAnomaliesOnly: (anomaliesOnly) => set({ anomaliesOnly }),
+  setAnomaliesOnly: (anomaliesOnly) =>
+    set({ anomaliesOnly, feedFilter: anomaliesOnly ? 'anomalies' : 'all' }),
+  setFeedFilter: (feedFilter) =>
+    set({ feedFilter, anomaliesOnly: feedFilter === 'anomalies' }),
   setSearch: (search) => set({ search }),
   setEditor: (editor) => {
     writeStorage(EDITOR_STORAGE_KEY, editor);
@@ -363,6 +374,7 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
     set({ aiAgent });
   },
   setConnectModalOpen: (connectModalOpen) => set({ connectModalOpen }),
+  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   clearReplayDiff: () => set({ replayDiff: null, replayError: null }),
   clearStressResult: () => set({ stressResult: null, stressError: null }),
 

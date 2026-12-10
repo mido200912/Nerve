@@ -41,7 +41,7 @@ export function ReplayDiffBanner() {
   const viewingBefore = selectedTraceId === replayDiff.baselineTraceId;
 
   return (
-    <div className="shrink-0 border-b border-line bg-zinc-950/90 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
+    <div className="shrink-0 border-b border-line bg-charcoal/95 panel-rim backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap">
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" strokeWidth={1.75} />

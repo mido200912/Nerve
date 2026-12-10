@@ -5,6 +5,19 @@ import type { CircuitFlowNode } from '../utils/graphBuilder';
 import { formatMs } from '../utils/format';
 import { KindIcon } from './KindIcon';
 
+const KIND_RAIL: Record<string, string> = {
+  db: 'bg-sky-400/75',
+  'http-out': 'bg-indigo-400/75',
+  llm: 'bg-violet-400/85',
+  error: 'bg-crimson',
+  middleware: 'bg-zinc-500',
+  function: 'bg-zinc-400/60',
+  cache: 'bg-teal-400/75',
+  'http-in': 'bg-emerald-400/80',
+  client: 'bg-emerald-400/80',
+  response: 'bg-emerald-400/80',
+};
+
 export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
   const replay = useReplay();
   const delayMs = Math.max(0, Math.min(4500, Math.round(data.startTime * replay.scale)));
@@ -14,9 +27,9 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
       ? 'border-crimson/70 shadow-crimson'
       : data.tone === 'warning'
         ? 'border-amber-500/60 shadow-amber'
-        : 'border-line hover:border-zinc-700';
+        : 'border-line hover:border-zinc-600';
 
-  const selectedRing = selected ? 'ring-2 ring-zinc-200/75' : '';
+  const selectedRing = selected ? 'ring-2 ring-zinc-200/80 border-zinc-400' : '';
 
   const iconColors =
     data.tone === 'critical'
@@ -25,7 +38,7 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
         ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
         : data.role === 'client' || data.role === 'response'
           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-          : 'bg-zinc-900 text-zinc-300 border-line';
+          : 'bg-obsidian text-zinc-300 border-line';
 
   const durColors =
     data.tone === 'critical'
@@ -39,14 +52,19 @@ export function CircuitNode({ data, selected }: NodeProps<CircuitFlowNode>) {
       ? 'bg-crimson'
       : data.tone === 'warning'
         ? 'bg-amber-500'
-        : 'bg-emerald-500/80';
+        : 'bg-emerald-500/85';
+
+  const railColor = KIND_RAIL[data.kind] ?? 'bg-zinc-600';
 
   return (
     <div
       key={replay.token}
       style={{ animationDelay: `${delayMs}ms` }}
-      className={`w-[232px] h-[96px] rounded-xl bg-charcoal/95 backdrop-blur-md border px-3 py-2.5 flex flex-col justify-between transition-all duration-150 cursor-pointer animate-ignite ${borderGlow} ${selectedRing}`}
+      className={`relative w-[236px] h-[96px] rounded-xl bg-surface/95 panel-rim backdrop-blur-md border px-3 py-2.5 flex flex-col justify-between transition-colors duration-150 cursor-pointer animate-ignite overflow-hidden ${borderGlow} ${selectedRing}`}
     >
+      <span
+        className={`absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-r ${railColor}`}
+      />
       <Handle
         type="target"
         position={Position.Left}

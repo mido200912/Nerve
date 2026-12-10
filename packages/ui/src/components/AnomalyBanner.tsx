@@ -40,7 +40,7 @@ export function AnomalyBanner({ trace }: { trace: Trace | null }) {
 
   return (
     <div
-      className={`shrink-0 border-b px-4 py-2 flex items-center justify-between gap-3 ${
+      className={`shrink-0 border-b px-4 py-2 panel-rim flex items-center justify-between gap-3 ${
         tone === 'critical'
           ? 'bg-crimson/10 border-crimson/40'
           : 'bg-amber-500/10 border-amber-500/35'
@@ -73,7 +73,7 @@ export function AnomalyBanner({ trace }: { trace: Trace | null }) {
           <button
             type="button"
             onClick={() => void handleCopyTraceIssues()}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-all duration-150 active:scale-[0.97]"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold transition-colors duration-150 active:scale-[0.97]"
           >
             {copied ? (
               <>
@@ -92,7 +92,7 @@ export function AnomalyBanner({ trace }: { trace: Trace | null }) {
         <button
           type="button"
           onClick={() => setSelection({ type: 'anomaly', id: top.id })}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium shrink-0 transition-all duration-150 active:scale-[0.97] ${
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium shrink-0 transition-colors duration-150 active:scale-[0.97] ${
             tone === 'critical'
               ? 'bg-crimson/20 border-crimson/50 text-red-100 hover:bg-crimson/30'
               : 'bg-amber-500/15 border-amber-500/40 text-amber-100 hover:bg-amber-500/25'

@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import type { Trace } from '@nerve-xray/shared';
 import { AnomalyBanner } from './components/AnomalyBanner';
 import { CircuitGraph } from './components/CircuitGraph';
+import { CommandPalette } from './components/CommandPalette';
 import { ConnectAIModal } from './components/ConnectAIModal';
 import { DemoControlBar } from './components/DemoControlBar';
 import { InspectorDrawer } from './components/InspectorDrawer';
@@ -16,9 +17,17 @@ export function App() {
   const traces = useTraceStore((s) => s.traces);
   const live = useTraceStore((s) => s.live);
   const selectedTraceId = useTraceStore((s) => s.selectedTraceId);
+  const selection = useTraceStore((s) => s.selection);
   const view = useTraceStore((s) => s.view);
   const demoEndpoints = useTraceStore((s) => s.demoEndpoints);
+  const commandPaletteOpen = useTraceStore((s) => s.commandPaletteOpen);
+  const connectModalOpen = useTraceStore((s) => s.connectModalOpen);
   const setSelection = useTraceStore((s) => s.setSelection);
+  const setView = useTraceStore((s) => s.setView);
+  const selectTrace = useTraceStore((s) => s.selectTrace);
+  const togglePaused = useTraceStore((s) => s.togglePaused);
+  const setCommandPaletteOpen = useTraceStore((s) => s.setCommandPaletteOpen);
+  const setConnectModalOpen = useTraceStore((s) => s.setConnectModalOpen);
   const triggerReplay = useTraceStore((s) => s.triggerReplay);
   const fireDemo = useTraceStore((s) => s.fireDemo);
 
@@ -55,6 +64,31 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandPaletteOpen(!commandPaletteOpen);
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        if (commandPaletteOpen) {
+          setCommandPaletteOpen(false);
+          return;
+        }
+        if (connectModalOpen) {
+          setConnectModalOpen(false);
+          return;
+        }
+        if (selection) {
+          setSelection(null);
+        }
+        return;
+      }
+
+      if (commandPaletteOpen || connectModalOpen) {
+        return;
+      }
+
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -66,22 +100,50 @@ export function App() {
         return;
       }
 
-      if (event.key === 'Escape') {
-        setSelection(null);
+      if (event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
 
-      if ((event.key === 'r' || event.key === 'R') && !event.metaKey && !event.ctrlKey) {
+      const lower = event.key.toLowerCase();
+      if (lower === 'c') {
+        setView('circuit');
+        return;
+      }
+      if (lower === 'w') {
+        setView('waterfall');
+        return;
+      }
+      if (lower === 'a') {
+        setView('stats');
+        return;
+      }
+      if (lower === 'r') {
         triggerReplay();
         return;
       }
+      if (event.key === ' ') {
+        event.preventDefault();
+        togglePaused();
+        return;
+      }
+      if ((lower === 'j' || event.key === 'ArrowDown') && traces.length > 0) {
+        event.preventDefault();
+        const curIdx = traces.findIndex((t) => t.id === selectedTraceId);
+        const nextIdx = curIdx < 0 ? 0 : Math.min(traces.length - 1, curIdx + 1);
+        const targetTrace = traces[nextIdx];
+        if (targetTrace) selectTrace(targetTrace.id);
+        return;
+      }
+      if ((lower === 'k' || event.key === 'ArrowUp') && traces.length > 0) {
+        event.preventDefault();
+        const curIdx = traces.findIndex((t) => t.id === selectedTraceId);
+        const prevIdx = curIdx <= 0 ? 0 : curIdx - 1;
+        const targetTrace = traces[prevIdx];
+        if (targetTrace) selectTrace(targetTrace.id);
+        return;
+      }
 
-      if (
-        demoEndpoints.length > 0 &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey
-      ) {
+      if (demoEndpoints.length > 0) {
         const idx = Number(event.key) - 1;
         if (idx >= 0 && idx < 6 && demoEndpoints[idx]) {
           void fireDemo(demoEndpoints[idx]!);
@@ -91,7 +153,22 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [demoEndpoints, fireDemo, setSelection, triggerReplay]);
+  }, [
+    commandPaletteOpen,
+    connectModalOpen,
+    demoEndpoints,
+    fireDemo,
+    selectTrace,
+    selectedTraceId,
+    selection,
+    setCommandPaletteOpen,
+    setConnectModalOpen,
+    setSelection,
+    setView,
+    togglePaused,
+    traces,
+    triggerReplay,
+  ]);
 
   return (
     <div className="h-screen w-screen flex flex-col bg-obsidian text-zinc-50 overflow-hidden">
@@ -120,6 +197,7 @@ export function App() {
       </div>
 
       <ConnectAIModal />
+      <CommandPalette />
     </div>
   );
 }
