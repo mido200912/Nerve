@@ -10,6 +10,7 @@ import { startNerveServer, type NerveServerHandle } from './server';
 import { configureStack } from './stack';
 import { TraceStore } from './store';
 import { NERVE_VERSION } from './version';
+import { startAutoReplayWatcher, type AutoReplayWatcherHandle } from './watcher';
 
 export interface ResolvedNerveConfig {
   port: number;
@@ -28,6 +29,7 @@ export interface ResolvedNerveConfig {
   ignorePaths: Array<string | RegExp>;
   stackIgnore: Array<string | RegExp>;
   silent: boolean;
+  watchAutoReplay: boolean;
 }
 
 export interface NerveRuntime {
@@ -35,6 +37,7 @@ export interface NerveRuntime {
   store: TraceStore;
   serverPromise: Promise<NerveServerHandle | null> | null;
   serverHandle: NerveServerHandle | null;
+  watcherHandle?: AutoReplayWatcherHandle | null;
   bannerPrinted: boolean;
 }
 
@@ -62,6 +65,8 @@ function resolveConfig(config?: NerveConfig): ResolvedNerveConfig {
     ignorePaths: config?.ignorePaths ? [...config.ignorePaths] : ['/favicon.ico'],
     stackIgnore: config?.stackIgnore ? [...config.stackIgnore] : [],
     silent: config?.silent ?? false,
+    watchAutoReplay:
+      config?.watchAutoReplay ?? process.env.NERVE_WATCH === '1',
   };
 }
 
@@ -196,6 +201,12 @@ export function ensureRuntime(config?: NerveConfig): NerveRuntime {
         return handle;
       });
     }
+    if (resolved.watchAutoReplay && !checkFile && resolved.server) {
+      runtime.watcherHandle = startAutoReplayWatcher({
+        projectRoot: resolved.projectRoot,
+        store,
+      });
+    }
   }
 
   return runtime;
@@ -217,6 +228,10 @@ export async function stopNerve(): Promise<void> {
   const runtime = g[RUNTIME_KEY];
   if (!runtime) return;
 
+  if (runtime.watcherHandle) {
+    runtime.watcherHandle.close();
+    runtime.watcherHandle = null;
+  }
   if (runtime.serverPromise) {
     const handle = await runtime.serverPromise;
     if (handle) {

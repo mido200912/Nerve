@@ -11,6 +11,7 @@ import {
 import { redactHeaders, redactQuery } from '../redactor';
 import { captureReplaySnapshot, serializeReplayBody } from '../replay';
 import { ensureRuntime } from '../runtime';
+import { parseTraceparent } from '../traceparent';
 
 export interface NerveRequest {
   method?: string;
@@ -25,7 +26,21 @@ export interface NerveRequest {
 
 export interface NerveResponse {
   statusCode: number;
+  headersSent?: boolean;
   once(event: 'finish' | 'close', listener: () => void): unknown;
+}
+
+function byteLenOfChunk(chunk: unknown, encoding?: unknown): number {
+  if (chunk === null || chunk === undefined) return 0;
+  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(chunk)) return chunk.length;
+  if (chunk instanceof Uint8Array) return chunk.byteLength;
+  if (typeof chunk === 'string') {
+    return Buffer.byteLength(
+      chunk,
+      typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8',
+    );
+  }
+  return 0;
 }
 
 export type NerveNext = (err?: unknown) => void;
@@ -122,6 +137,10 @@ export function createExpressMiddleware(
         typeof rawReplayOf === 'string' && rawReplayOf.length > 0
           ? rawReplayOf
           : undefined;
+      const rawTp = req.headers?.['traceparent'];
+      const parsedTp = parseTraceparent(rawTp);
+      const traceparentHeader =
+        typeof rawTp === 'string' ? rawTp : Array.isArray(rawTp) ? rawTp[0] : undefined;
       const replaySnapshot = captureReplaySnapshot(req as IncomingMessage);
 
       activeTrace = startTrace({
@@ -131,10 +150,51 @@ export function createExpressMiddleware(
         query,
         demoMode: runtime.config.demoMode,
         replayOf,
+        traceparent: traceparentHeader,
+        parentTraceId: parsedTp?.traceId,
         replaySnapshot,
       });
 
       const trace = activeTrace;
+      let responseBytes = 0;
+      try {
+        const resRec = res as unknown as {
+          headersSent?: boolean;
+          setHeader?: (name: string, value: string) => unknown;
+          write?: (...args: unknown[]) => boolean;
+          end?: (...args: unknown[]) => unknown;
+        };
+        if (typeof resRec.setHeader === 'function' && !resRec.headersSent) {
+          resRec.setHeader('x-nerve-trace-id', trace.id);
+        }
+        const origWrite = resRec.write;
+        if (typeof origWrite === 'function') {
+          resRec.write = function wrappedWrite(...args: unknown[]): boolean {
+            try {
+              responseBytes += byteLenOfChunk(args[0], args[1]);
+            } catch {
+              // ignore
+            }
+            return origWrite.apply(this, args);
+          };
+        }
+        const origEnd = resRec.end;
+        if (typeof origEnd === 'function') {
+          resRec.end = function wrappedEnd(...args: unknown[]): unknown {
+            try {
+              if (typeof args[0] !== 'function') {
+                responseBytes += byteLenOfChunk(args[0], args[1]);
+              }
+            } catch {
+              // ignore
+            }
+            return origEnd.apply(this, args);
+          };
+        }
+      } catch {
+        // Fail-safe isolation.
+      }
+
       const finalize = () => {
         try {
           if (
@@ -149,7 +209,7 @@ export function createExpressMiddleware(
             typeof routePath === 'string'
               ? `${req.baseUrl ?? ''}${routePath}` || '/'
               : undefined;
-          finishTrace(trace, res.statusCode || 200, routeOverride);
+          finishTrace(trace, res.statusCode || 200, routeOverride, responseBytes);
         } catch {
           // Fail-safe isolation.
         }

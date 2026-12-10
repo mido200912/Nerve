@@ -1,4 +1,5 @@
 import type { Anomaly, AnomalyType, RuntimeMetrics, Span, Trace } from '@nerve-xray/shared';
+import { analyzeV22Anomalies } from './analyzers/v22';
 
 export const N_PLUS_ONE_MIN_REPEATS = 3;
 export const WATERFALL_MIN_TOTAL_MS = 120;
@@ -54,8 +55,8 @@ function truncate(text: string, max: number): string {
 }
 
 export function analyzeTrace(
-  input: Pick<Trace, 'id' | 'statusCode' | 'durationMs' | 'spans' | 'runtime'>,
-  opts?: { slowThresholdMs?: number },
+  input: Pick<Trace, 'id' | 'statusCode' | 'durationMs' | 'spans' | 'runtime' | 'responseBytes'>,
+  opts?: { slowThresholdMs?: number; maxPayloadBytes?: number },
 ): Anomaly[] {
   const slowThresholdMs = opts?.slowThresholdMs ?? DEFAULT_SLOW_THRESHOLD_MS;
   const spans = input.spans;
@@ -68,6 +69,9 @@ export function analyzeTrace(
     UNHANDLED_ERROR: 0,
     EVENT_LOOP_BLOCK: 0,
     MEMORY_SPIKE: 0,
+    LLM_STORM: 0,
+    EXPENSIVE_LLM: 0,
+    OVERFETCH_PAYLOAD: 0,
   };
 
   const nextId = (type: AnomalyType): string => {
@@ -359,6 +363,14 @@ export function analyzeTrace(
         source: cpuCandidate?.source ?? rootSpan?.source,
       });
     }
+  }
+
+  const v22Anomalies = analyzeV22Anomalies(input, opts);
+  for (const a of v22Anomalies) {
+    anomalies.push({
+      ...a,
+      id: nextId(a.type),
+    });
   }
 
   return anomalies;

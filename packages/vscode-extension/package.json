@@ -1,0 +1,58 @@
+{
+  "name": "nerve-xray-vscode",
+  "displayName": "Nerve Runtime X-Ray",
+  "version": "2.2.0",
+  "publisher": "nerve-xray",
+  "description": "Live runtime X-Ray diagnostics, inline CodeLens anomaly hints, and AI fix prompts for Node.js & TypeScript.",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "nerveXray.refresh",
+        "title": "Nerve X-Ray: Refresh Traces"
+      },
+      {
+        "command": "nerveXray.openDashboard",
+        "title": "Nerve X-Ray: Open Dashboard"
+      },
+      {
+        "command": "nerveXray.copyAiFix",
+        "title": "Nerve X-Ray: Copy AI Fix Prompt"
+      },
+      {
+        "command": "nerveXray.replayTrace",
+        "title": "Nerve X-Ray: Replay Trace"
+      }
+    ],
+    "configuration": {
+      "title": "Nerve Runtime X-Ray",
+      "properties": {
+        "nerveXray.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4319",
+          "description": "Base URL of the local Nerve X-Ray server."
+        },
+        "nerveXray.pollIntervalMs": {
+          "type": "number",
+          "default": 2500,
+          "minimum": 500,
+          "description": "Polling interval in milliseconds for live trace updates."
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "name": "@nerve-xray/ui",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Live Circuit Board Dashboard UI for Nerve (nerve-xray)",
@@ -22,7 +22,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@nerve-xray/shared": "^2.1.0",
+    "@nerve-xray/shared": "^2.2.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.2.0",

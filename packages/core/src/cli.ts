@@ -10,6 +10,9 @@ import { runMcpBridge } from './mcp/bridge';
 import { startNerveProxy } from './proxy';
 import { getUiDir, startNerveServer } from './server';
 import { TraceStore } from './store';
+import { formatCompareTable, runGitCompare } from './compare';
+import { detectProtocolKind, startDbWireProxy } from './db-proxy';
+import { runNerveTop } from './tui';
 import { NERVE_VERSION } from './version';
 
 function printHelp(): void {
@@ -18,7 +21,10 @@ function printHelp(): void {
       `nerve-xray v${NERVE_VERSION}`,
       '',
       'Usage:',
-      '  nerve-xray run [--port <n>] [--open] -- <cmd> [args...]        Zero-code Node/TS X-Ray preload runner',
+      '  nerve-xray run [--port <n>] [--open] [--watch] -- <cmd>       Zero-code Node/TS X-Ray preload runner',
+      '  nerve-xray top [--port <n>] [--host <h>]                      Live terminal X-Ray monitor (TUI)',
+      '  nerve-xray db-proxy --target <h:p> [--listen <n>]             Zero-code TCP DB wire sniffer (PG/Redis/MySQL)',
+      '  nerve-xray compare --base <ref> --cmd <cmd> [--routes /a,/b]  Compare route latency & anomalies across Git refs',
       '  nerve-xray listen [--port <n>] [--open]                         Standalone OTLP + MCP + UI server (Python, Go, Rust, Java, PHP, .NET)',
       '  nerve-xray proxy --target <url> [--listen <n>] [--port <n>]     Zero-SDK transparent HTTP proxy for any backend language',
       '  nerve-xray check [--fail-on critical|warning] -- <cmd>          Run suite & fail CI if runtime anomalies fire',
@@ -33,27 +39,48 @@ function printHelp(): void {
 
 interface ParsedFlags {
   port?: string;
+  host?: string;
   listen?: string;
   target?: string;
+  protocol?: 'postgres' | 'mysql' | 'redis';
+  base?: string;
+  head?: string;
+  cmd?: string;
+  routes?: string;
   failOn: 'critical' | 'warning';
   open: boolean;
+  watch: boolean;
 }
 
 function parseFlags(args: string[]): ParsedFlags {
   let port: string | undefined;
+  let host: string | undefined;
   let listen: string | undefined;
   let target: string | undefined;
+  let protocol: 'postgres' | 'mysql' | 'redis' | undefined;
+  let base: string | undefined;
+  let head: string | undefined;
+  let cmd: string | undefined;
+  let routes: string | undefined;
   let failOn: 'critical' | 'warning' = 'critical';
   let open = false;
+  let watch = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === '--open') {
       open = true;
+    } else if (arg === '--watch' || arg === '-w') {
+      watch = true;
     } else if (arg === '--port' && args[i + 1]) {
       port = args[i + 1];
       i += 1;
     } else if (arg && arg.startsWith('--port=')) {
       port = arg.slice('--port='.length);
+    } else if (arg === '--host' && args[i + 1]) {
+      host = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--host=')) {
+      host = arg.slice('--host='.length);
     } else if (arg === '--listen' && args[i + 1]) {
       listen = args[i + 1];
       i += 1;
@@ -64,6 +91,33 @@ function parseFlags(args: string[]): ParsedFlags {
       i += 1;
     } else if (arg && arg.startsWith('--target=')) {
       target = arg.slice('--target='.length);
+    } else if (arg === '--protocol' && args[i + 1]) {
+      const p = args[i + 1];
+      if (p === 'postgres' || p === 'mysql' || p === 'redis') protocol = p;
+      i += 1;
+    } else if (arg && arg.startsWith('--protocol=')) {
+      const p = arg.slice('--protocol='.length);
+      if (p === 'postgres' || p === 'mysql' || p === 'redis') protocol = p;
+    } else if (arg === '--base' && args[i + 1]) {
+      base = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--base=')) {
+      base = arg.slice('--base='.length);
+    } else if (arg === '--head' && args[i + 1]) {
+      head = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--head=')) {
+      head = arg.slice('--head='.length);
+    } else if (arg === '--cmd' && args[i + 1]) {
+      cmd = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--cmd=')) {
+      cmd = arg.slice('--cmd='.length);
+    } else if (arg === '--routes' && args[i + 1]) {
+      routes = args[i + 1];
+      i += 1;
+    } else if (arg && arg.startsWith('--routes=')) {
+      routes = arg.slice('--routes='.length);
     } else if (arg === '--fail-on' && args[i + 1]) {
       failOn = args[i + 1] === 'warning' ? 'warning' : 'critical';
       i += 1;
@@ -71,7 +125,20 @@ function parseFlags(args: string[]): ParsedFlags {
       failOn = arg.slice('--fail-on='.length) === 'warning' ? 'warning' : 'critical';
     }
   }
-  return { port, listen, target, failOn, open };
+  return {
+    port,
+    host,
+    listen,
+    target,
+    protocol,
+    base,
+    head,
+    cmd,
+    routes,
+    failOn,
+    open,
+    watch,
+  };
 }
 
 function resolvePreloadPath(): string {
@@ -126,7 +193,7 @@ function runZeroCode(rawArgs: string[]): void {
     let splitAt = 0;
     while (splitAt < rawArgs.length) {
       const tok = rawArgs[splitAt]!;
-      if (tok === '--open') {
+      if (tok === '--open' || tok === '--watch' || tok === '-w') {
         splitAt += 1;
       } else if (tok === '--port') {
         splitAt += 2;
@@ -174,6 +241,7 @@ function runZeroCode(rawArgs: string[]): void {
       NODE_OPTIONS: nextNodeOpts,
       NERVE_PORT: String(port),
       ...(flags.open ? { NERVE_OPEN: '1' } : {}),
+      ...(flags.watch ? { NERVE_WATCH: '1' } : {}),
     },
   });
 
@@ -625,6 +693,75 @@ async function runCheckCmd(rawArgs: string[]): Promise<void> {
   }
 }
 
+async function runTopCmd(args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  const port = Number(flags.port ?? process.env.NERVE_PORT ?? 4319);
+  const host = flags.host ?? '127.0.0.1';
+  await runNerveTop({
+    host,
+    port: Number.isFinite(port) && port > 0 ? port : 4319,
+  });
+}
+
+async function runDbProxyCmd(args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  const rawTarget = flags.target ?? '127.0.0.1:5432';
+  const parts = rawTarget.split(':');
+  const targetHost = parts[0] || '127.0.0.1';
+  const targetPort = Number(parts[1] ?? 5432);
+  const listenPort = Number(flags.listen ?? targetPort + 1000);
+  const protocol = detectProtocolKind(targetPort, flags.protocol);
+
+  const handle = await startDbWireProxy({
+    listenPort,
+    targetHost,
+    targetPort,
+    protocol,
+    onQuery: (entry) => {
+      console.log(
+        `[${entry.protocol.toUpperCase()}] ${entry.durationMs.toFixed(1)}ms  ${entry.query}`,
+      );
+    },
+  });
+
+  console.log('');
+  console.log(`  NERVE  db-wire-proxy  v${NERVE_VERSION}`);
+  console.log(`  Protocol    ${handle.protocol}`);
+  console.log(`  Listening   127.0.0.1:${handle.port} -> ${targetHost}:${targetPort}`);
+  console.log('');
+
+  const shutdown = async () => {
+    await handle.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+async function runCompareCmd(args: string[]): Promise<void> {
+  const flags = parseFlags(args);
+  if (!flags.base || !flags.cmd) {
+    console.error(
+      'Missing --base or --cmd. Example: nerve-xray compare --base HEAD~1 --head HEAD --cmd "node server.js" --routes /api/orders',
+    );
+    process.exit(1);
+  }
+  const endpoints = (flags.routes ?? '/')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const port = flags.port ? Number(flags.port) : undefined;
+  const report = await runGitCompare({
+    repoDir: process.cwd(),
+    baseRef: flags.base,
+    headRef: flags.head ?? 'HEAD',
+    startCmd: flags.cmd,
+    endpoints: endpoints.length > 0 ? endpoints : ['/'],
+    port,
+  });
+  console.log(formatCompareTable(report));
+}
+
 export async function runCli(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
 
@@ -640,6 +777,21 @@ export async function runCli(argv: string[]): Promise<void> {
 
   if (cmd === 'run') {
     runZeroCode(rest);
+    return;
+  }
+
+  if (cmd === 'top') {
+    await runTopCmd(rest);
+    return;
+  }
+
+  if (cmd === 'db-proxy') {
+    await runDbProxyCmd(rest);
+    return;
+  }
+
+  if (cmd === 'compare') {
+    await runCompareCmd(rest);
     return;
   }
 

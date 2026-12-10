@@ -5,6 +5,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  Gauge,
   Loader2,
   RotateCcw,
   Terminal,
@@ -14,6 +15,7 @@ import type {
   Anomaly,
   SourceLocation,
   Span,
+  SqlExplainResult,
   SupportedAIAgent,
   Trace,
 } from '@nerve-xray/shared';
@@ -43,6 +45,119 @@ const SQL_TOKEN_CLASS: Record<SqlTokenType, string> = {
   punct: 'text-zinc-400',
   ident: 'text-zinc-100',
 };
+
+function SqlExplainSection({ sql }: { sql: string }) {
+  const [loading, setLoading] = useState(false);
+  const [explain, setExplain] = useState<SqlExplainResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
+
+  const runExplain = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sql }),
+      });
+      const data = (await res.json()) as SqlExplainResult & { error?: string };
+      if (!res.ok || data.error) {
+        setError(data.error ?? `Explain failed (HTTP ${res.status})`);
+      } else {
+        setExplain(data);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Explain request failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+          SQL Query
+        </div>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => void runExplain()}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-line bg-zinc-900 hover:bg-zinc-800 text-[10px] font-mono text-zinc-200 transition-colors"
+        >
+          {loading ? (
+            <Loader2 className="w-3 h-3 animate-spin" strokeWidth={1.5} />
+          ) : (
+            <Gauge className="w-3 h-3 text-amber-400" strokeWidth={1.5} />
+          )}
+          <span>Explain SQL</span>
+        </button>
+      </div>
+      <SqlPreview sql={sql} />
+      {error && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-[11px] font-mono text-amber-200">
+          {error}
+        </div>
+      )}
+      {explain && (
+        <div className="rounded-lg border border-line bg-charcoal p-2.5 space-y-2 text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-zinc-300">{explain.planSummary}</span>
+            <span
+              className={`font-mono text-[10px] uppercase px-1.5 py-0.5 rounded border shrink-0 ${
+                explain.fullTableScan
+                  ? 'bg-crimson/15 text-red-300 border-crimson/40'
+                  : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+              }`}
+            >
+              {explain.fullTableScan ? 'Full Scan' : 'Indexed'}
+            </span>
+          </div>
+          {explain.notes.length > 0 && (
+            <ul className="space-y-0.5 text-zinc-400 list-disc pl-4">
+              {explain.notes.map((n, i) => (
+                <li key={i}>{n}</li>
+              ))}
+            </ul>
+          )}
+          {explain.suggestedIndexes.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">
+                Suggested Index DDL
+              </div>
+              {explain.suggestedIndexes.map((ddl) => (
+                <div
+                  key={ddl}
+                  className="flex items-center justify-between gap-2 rounded bg-obsidian border border-line px-2 py-1.5 font-mono text-[10px] text-emerald-300"
+                >
+                  <span className="break-all">{ddl}</span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (await copyToClipboard(ddl)) {
+                        setCopiedIdx(ddl);
+                        window.setTimeout(() => setCopiedIdx(null), 1500);
+                      }
+                    }}
+                    className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 shrink-0"
+                    title="Copy index DDL"
+                  >
+                    {copiedIdx === ddl ? (
+                      <Check className="w-3 h-3 text-emerald-400" strokeWidth={2} />
+                    ) : (
+                      <Copy className="w-3 h-3" strokeWidth={1.5} />
+                    )}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function SqlPreview({ sql }: { sql: string }) {
   const tokens = tokenizeSql(sql);
@@ -344,6 +459,10 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
   const projectRoot = useTraceStore((s) => s.projectRoot);
   const replayTrace = useTraceStore((s) => s.replayTrace);
   const replayingTraceId = useTraceStore((s) => s.replayingTraceId);
+  const runStressReplay = useTraceStore((s) => s.runStressReplay);
+  const stressRunningTraceId = useTraceStore((s) => s.stressRunningTraceId);
+  const stressResult = useTraceStore((s) => s.stressResult);
+  const stressError = useTraceStore((s) => s.stressError);
   const [copiedAllTrace, setCopiedAllTrace] = useState(false);
 
   const isOpen = Boolean(trace && selection);
@@ -429,14 +548,7 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
 
         {span.source && <SourceBlock source={span.source} />}
 
-        {sql && (
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
-              SQL Query
-            </div>
-            <SqlPreview sql={sql} />
-          </div>
-        )}
+        {sql && <SqlExplainSection key={sql} sql={sql} />}
 
         {httpUrl && (
           <div className="space-y-1.5">
@@ -596,22 +708,43 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
             Total duration: {formatMs(trace.durationMs)} · {trace.spans.length} spans
             {trace.runtime &&
               ` · ${trace.runtime.eventLoopMaxLagMs.toFixed(1)}ms lag · ${trace.runtime.heapDeltaMb >= 0 ? '+' : ''}${trace.runtime.heapDeltaMb} MB`}
+            {typeof trace.responseBytes === 'number' &&
+              trace.responseBytes > 0 &&
+              ` · ${(trace.responseBytes / 1024).toFixed(1)} KB`}
+            {typeof trace.llmTokens === 'number' &&
+              trace.llmTokens > 0 &&
+              ` · ${trace.llmTokens} tok${typeof trace.llmCostUsd === 'number' ? ` ($${trace.llmCostUsd.toFixed(4)})` : ''}`}
           </div>
           <div className="flex items-center flex-wrap gap-2">
             {trace.replayable && (
-              <button
-                type="button"
-                disabled={Boolean(replayingTraceId)}
-                onClick={() => void replayTrace(trace.id)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
-              >
-                {replayingTraceId === trace.id ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-                ) : (
-                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
-                )}
-                <span>Replay &amp; Compare</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={Boolean(replayingTraceId) || Boolean(stressRunningTraceId)}
+                  onClick={() => void replayTrace(trace.id)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-xs font-medium text-emerald-200 transition-all duration-150 active:scale-[0.97]"
+                >
+                  {replayingTraceId === trace.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+                  ) : (
+                    <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  )}
+                  <span>Replay &amp; Compare</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(replayingTraceId) || Boolean(stressRunningTraceId)}
+                  onClick={() => void runStressReplay(trace.id, 25)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-medium text-amber-200 transition-all duration-150 active:scale-[0.97]"
+                >
+                  {stressRunningTraceId === trace.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+                  ) : (
+                    <Gauge className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  )}
+                  <span>Stress &times;25</span>
+                </button>
+              </>
             )}
 
             {trace.anomalies.length >= 2 && (
@@ -644,6 +777,34 @@ export function InspectorDrawer({ trace }: { trace: Trace | null }) {
               </button>
             )}
           </div>
+          {stressError && (
+            <div className="rounded-lg border border-crimson/40 bg-crimson/10 px-2.5 py-1.5 text-[11px] font-mono text-red-200">
+              {stressError}
+            </div>
+          )}
+
+          {stressResult && stressResult.baselineTraceId === trace.id && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-1.5 font-mono text-[11px]">
+              <div className="flex items-center justify-between text-amber-200 font-semibold">
+                <span>
+                  Stress &times;{stressResult.concurrency} ({stressResult.successCount}/
+                  {stressResult.totalRequests} ok)
+                </span>
+                <span>{stressResult.throughputRps.toFixed(1)} req/s</span>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-zinc-300 text-[10px]">
+                <span>p50: {formatMs(stressResult.p50Ms)}</span>
+                <span>p95: {formatMs(stressResult.p95Ms)}</span>
+                <span>p99: {formatMs(stressResult.p99Ms)}</span>
+                <span>max: {formatMs(stressResult.maxMs)}</span>
+              </div>
+              {stressResult.breakingPointConcurrency !== undefined && (
+                <div className="text-[10px] text-red-300">
+                  Breaking point detected at concurrency {stressResult.breakingPointConcurrency}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {trace.anomalies.map((a) => (

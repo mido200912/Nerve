@@ -1,6 +1,6 @@
 # Nerve (`nerve-xray`)
 
-[![npm version](https://img.shields.io/badge/npm-nerve--xray%20v2.1.0-09090B?style=flat-square&logo=npm)](https://www.npmjs.com/package/nerve-xray)
+[![npm version](https://img.shields.io/badge/npm-nerve--xray%20v2.2.0-09090B?style=flat-square&logo=npm)](https://www.npmjs.com/package/nerve-xray)
 [![website](https://img.shields.io/badge/website-nerve--v1.vercel.app-D91E36?style=flat-square)](https://nerve-v1.vercel.app)
 [![license](https://img.shields.io/badge/license-MIT-10B981?style=flat-square)](./LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18.18-FAFAFA?style=flat-square)](https://nodejs.org/)
@@ -20,7 +20,7 @@
 - [Quickstart (Zero-Code or 2-Line Middleware)](#quickstart-zero-code-or-2-line-middleware)
 - [Universal Multi-Language Support (v2.1)](#universal-multi-language-support-v21)
 - [CI Performance Gate & Trace Snapshots](#ci-performance-gate--trace-snapshots)
-- [Automated Anomaly Detection (7 Detectors)](#automated-anomaly-detection-7-detectors)
+- [Automated Anomaly Detection (10 Detectors)](#automated-anomaly-detection-7-detectors)
 - [Dashboard Views & Developer Workflows](#dashboard-views--developer-workflows)
 - [Embedded MCP Server (AI Self-Healing Loop)](#embedded-mcp-server-ai-self-healing-loop)
 - [Integrations (Express, Next.js, Manual Spans, Databases)](#integrations)
@@ -42,13 +42,20 @@ Traditional APM tools require cloud accounts, Docker sidecars, OpenTelemetry col
 
 ## Core Capabilities
 
-- **Zero-Code Preload Runner (`npx nerve-xray run -- <command>`):** Auto-instruments Express, Fastify, Koa, Hono, Next.js, raw `node:http`/`https`, `globalThis.fetch`, `pg`, `mysql2`, `ioredis`, and `mongoose` using an ESM/CJS preload hook without modifying application code.
+- **Zero-Code Preload Runner (`npx nerve-xray run [--watch] -- <command>`):** Auto-instruments Express, Fastify, Koa, Hono, Next.js, raw `node:http`/`https`, `globalThis.fetch`, `pg`, `mysql2`, `ioredis`, and `mongoose` via an ESM/CJS preload hook without modifying application code, with `--watch` auto-replay on save.
+- **LLM Cost, Token & TTFT X-Ray (`v2.2`):** Automatically detects OpenAI, Anthropic, Google Gemini, Mistral, Cohere, and Ollama `fetch` calls, extracts prompt/completion tokens, TTFT, and estimated USD cost, and flags `LLM_STORM` and `EXPENSIVE_LLM`.
+- **Concurrent Stress Replay (`Stress ×25` / `nerve_stress_replay`):** Load-tests any captured trace with `25×`–`100×` concurrent workers (`POST /api/traces/:id/stress`) and reports `p50`/`p95`/`p99`, req/s throughput, and breaking-point concurrency.
+- **SQL `EXPLAIN` & Index Generator (`nerve_explain_query`):** Safely validates read-only `SELECT` queries (`POST /api/explain`), detects full table scans, and generates exact `CREATE INDEX` DDL directly inside the dashboard and over MCP.
+- **Zero-Code DB Wire-Protocol Proxy (`nerve-xray db-proxy`):** Lightweight TCP proxy for PostgreSQL, Redis, and MySQL wire protocols capturing raw queries and response timing without ORM wrappers (with `AUTH` redaction).
+- **Git Commit Performance Comparison (`nerve-xray compare`):** Benchmarks route latency, DB query counts, and anomalies across two Git commits/branches via temporary `git worktree` runs.
+- **Live Terminal Monitor (`nerve-xray top`) & VS Code / Cursor / Antigravity Extension (`packages/vscode-extension`):** Real-time ANSI terminal TUI dashboard plus inline CodeLens & diagnostic squiggles right above offending source lines.
+- **W3C `traceparent` Distributed Mesh:** Propagates standard `traceparent` headers across outgoing `fetch` / `node:http` calls and correlates upstream-to-downstream microservice traces automatically.
 - **Universal OTLP/HTTP Receiver (`npx nerve-xray listen`):** Embedded `POST /v1/traces` ingest endpoint on port `4319` for **Python, Go, Rust, Java, .NET, PHP, and Ruby** OpenTelemetry SDKs — full N+1, Waterfall, Slow Span, and MCP triage with zero Docker or Jaeger sidecars.
 - **Transparent Zero-SDK HTTP Proxy (`npx nerve-xray proxy`):** Reverse-proxies any local HTTP server (`--target http://127.0.0.1:8000`) to capture live requests and enable 1-click Replay & Diff with zero libraries installed.
 - **CI / Pre-Push Performance Gate (`npx nerve-xray check`):** Runs any test or verification script under Nerve instrumentation and exits with code `1` if `critical` (or `warning`) runtime anomalies are detected.
 - **Live Circuit Board, Waterfall & Route Stats UI:** Real-time WebSocket-streamed execution DAG (`@xyflow/react` + Dagre) with animated SVG signal pulses, sequential vs. parallel Waterfall Timeline, and per-endpoint `p50` / `p95` / error-rate analytics (`Route Stats`).
-- **7 Automated Anomaly Detectors:** Catches `N_PLUS_ONE`, `WATERFALL`, `SLOW_SPAN`, `DUPLICATE_FETCH`, `UNHANDLED_ERROR`, `EVENT_LOOP_BLOCK`, and `MEMORY_SPIKE` on every completed request.
-- **Embedded MCP Server (6 Tools):** Speaks JSON-RPC 2.0 over both HTTP (`POST /mcp`) and `stdio` (`nerve-xray mcp`) with ready-to-copy configs for **Google Antigravity**, **OpenCode**, **Claude Code**, **Gemini CLI**, **Cursor**, and **Windsurf**.
+- **10 Automated Anomaly Detectors:** Catches `N_PLUS_ONE`, `WATERFALL`, `SLOW_SPAN`, `DUPLICATE_FETCH`, `UNHANDLED_ERROR`, `EVENT_LOOP_BLOCK`, `MEMORY_SPIKE`, `LLM_STORM`, `EXPENSIVE_LLM`, and `OVERFETCH_PAYLOAD` on every completed request.
+- **Embedded MCP Server (8 Tools):** Speaks JSON-RPC 2.0 over both HTTP (`POST /mcp`) and `stdio` (`nerve-xray mcp`) with ready-to-copy configs for **Google Antigravity**, **OpenCode**, **Claude Code**, **Gemini CLI**, **Cursor**, and **Windsurf**.
 - **1-Click Request Replay & Before/After Diff:** Re-fires captured local requests (`POST /api/traces/:id/replay`) and displays exact latency deltas, DB query count deltas, and resolved anomalies.
 - **Bulk & Single AI Fix Prompts:** Copy a surgical debugging prompt for a single anomaly—or click **Copy All Issues** to deduplicate, rank, and export every detected error/bottleneck across all buffered traces in one Markdown brief.
 - **Hybrid 7-IDE Deep Opener:** Jumps directly to `file:line:col` in **Antigravity**, **VS Code**, **Cursor**, **Windsurf**, **Zed**, **WebStorm**, or a **Custom Command** via safe `spawn(..., { shell: false })` with automatic protocol URI fallback.
@@ -249,13 +256,17 @@ await trace('sync-billing-job', async () => {
 | `ignorePaths` | `Array<string \| RegExp>` | `['/favicon.ico']` | Request pathnames excluded from tracing |
 | `stackIgnore` | `Array<string \| RegExp>` | `[]` | Extra stack patterns ignored when resolving user source lines |
 | `silent` | `boolean` | `false` | Suppress terminal startup banner |
+| `watchAutoReplay` | `boolean` | `false` (or `NERVE_WATCH=1`) | Watch source files and automatically replay the latest trace on save |
 
 ---
 
 ## CLI Reference
 
 ```bash
-nerve-xray run [--port 4319] [--open] -- <command>              # Zero-code Node/TS preload runner
+nerve-xray run [--port 4319] [--open] [--watch] -- <command>  # Zero-code Node/TS preload runner (+ auto-replay on save)
+nerve-xray top [--port 4319] [--host 127.0.0.1]                  # Live ANSI terminal monitor (TUI)
+nerve-xray db-proxy --target 127.0.0.1:5432 [--listen 6432]      # Zero-code TCP DB wire sniffer (Postgres/Redis/MySQL)
+nerve-xray compare --base main --cmd "node server.js" --routes /api/orders  # Git ref latency & query comparison
 nerve-xray listen [--port 4319]                                  # Standalone OTLP/HTTP (:4319/v1/traces) + MCP + UI for Python, Go, Rust, Java, PHP, .NET
 nerve-xray proxy --target <url> [--listen 4320] [--port 4319]    # Zero-SDK transparent HTTP proxy for any language
 nerve-xray check [--fail-on critical|warning] -- <command>       # CI / pre-push performance gate

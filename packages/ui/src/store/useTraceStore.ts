@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import type {
   Span,
+  StressReplayResult,
   SupportedAIAgent,
   Trace,
   TraceDiff,
+  WatchReplayEvent,
   WSMessage,
 } from '@nerve-xray/shared';
 import type { EditorId } from '../utils/ideLink';
@@ -99,6 +101,10 @@ export interface TraceState {
   replayDiff: TraceDiff | null;
   replayingTraceId: string | null;
   replayError: string | null;
+  stressResult: StressReplayResult | null;
+  stressRunningTraceId: string | null;
+  stressError: string | null;
+  lastAutoReplay: WatchReplayEvent | null;
   groupNPlusOne: boolean;
   projectRoot: string;
   demoEndpoints: string[];
@@ -118,7 +124,9 @@ export interface TraceState {
   setAiAgent: (agent: SupportedAIAgent) => void;
   setConnectModalOpen: (open: boolean) => void;
   clearReplayDiff: () => void;
+  clearStressResult: () => void;
   replayTrace: (traceId: string) => Promise<void>;
+  runStressReplay: (traceId: string, concurrency?: number) => Promise<void>;
   importTraces: (incoming: Trace[]) => number;
   toggleGroupNPlusOne: () => void;
   triggerReplay: () => void;
@@ -149,6 +157,10 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   replayDiff: null,
   replayingTraceId: null,
   replayError: null,
+  stressResult: null,
+  stressRunningTraceId: null,
+  stressError: null,
+  lastAutoReplay: null,
   groupNPlusOne: true,
   projectRoot: '',
   demoEndpoints: [],
@@ -259,6 +271,21 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
           };
         }
 
+        case 'STRESS_RESULT': {
+          return {
+            stressResult: msg.result,
+            stressRunningTraceId: null,
+            stressError: null,
+          };
+        }
+
+        case 'AUTO_REPLAY': {
+          return {
+            lastAutoReplay: msg.event,
+            replayDiff: msg.event.diff,
+          };
+        }
+
         case 'TRACES_CLEARED': {
           return {
             traces: [],
@@ -268,6 +295,8 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
             selection: null,
             replayDiff: null,
             replayError: null,
+            stressResult: null,
+            stressError: null,
           };
         }
       }
@@ -280,6 +309,8 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
       selectedTraceId: traceId,
       selection: null,
       followLatest: false,
+      stressResult: null,
+      stressError: null,
       replayToken: state.replayToken + 1,
     })),
 
@@ -333,6 +364,36 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
   },
   setConnectModalOpen: (connectModalOpen) => set({ connectModalOpen }),
   clearReplayDiff: () => set({ replayDiff: null, replayError: null }),
+  clearStressResult: () => set({ stressResult: null, stressError: null }),
+
+  runStressReplay: async (traceId, concurrency = 25) => {
+    set({ stressRunningTraceId: traceId, stressError: null });
+    try {
+      const res = await fetch(`/api/traces/${encodeURIComponent(traceId)}/stress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ concurrency, requests: concurrency }),
+      });
+      const data = (await res.json()) as StressReplayResult & { error?: string };
+      if (!res.ok || data.error) {
+        set({
+          stressRunningTraceId: null,
+          stressError: data.error ?? `Stress replay failed (HTTP ${res.status})`,
+        });
+        return;
+      }
+      set({
+        stressResult: data,
+        stressRunningTraceId: null,
+        stressError: null,
+      });
+    } catch (err) {
+      set({
+        stressRunningTraceId: null,
+        stressError: err instanceof Error ? err.message : 'Stress replay failed',
+      });
+    }
+  },
 
   importTraces: (incoming) => {
     const valid = incoming.filter(
@@ -424,6 +485,8 @@ export const useTraceStore = create<TraceState>()((set, get) => ({
       selection: null,
       replayDiff: null,
       replayError: null,
+      stressResult: null,
+      stressError: null,
     });
   },
 

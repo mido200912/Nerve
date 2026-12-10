@@ -62,6 +62,9 @@ export class ActiveTrace {
   readonly demoMode: boolean;
   readonly runtimeSample: RuntimeSampleHandle;
   readonly replayOf?: string;
+  readonly traceparent?: string;
+  readonly parentTraceId?: string;
+  responseBytes?: number;
   replaySnapshot?: ReplaySnapshot;
   finished = false;
   droppedSpans = 0;
@@ -73,6 +76,8 @@ export class ActiveTrace {
     query: Record<string, string>;
     demoMode: boolean;
     replayOf?: string;
+    traceparent?: string;
+    parentTraceId?: string;
     replaySnapshot?: ReplaySnapshot;
   }) {
     this.id = newTraceId();
@@ -85,6 +90,8 @@ export class ActiveTrace {
     this.query = opts.query;
     this.demoMode = opts.demoMode;
     this.replayOf = opts.replayOf;
+    this.traceparent = opts.traceparent;
+    this.parentTraceId = opts.parentTraceId;
     this.replaySnapshot = opts.replaySnapshot;
     this.runtimeSample = beginRuntimeSample();
   }
@@ -233,6 +240,8 @@ export function startTrace(opts: {
   query: Record<string, string>;
   demoMode?: boolean;
   replayOf?: string;
+  traceparent?: string;
+  parentTraceId?: string;
   replaySnapshot?: ReplaySnapshot;
 }): ActiveTrace {
   const trace = new ActiveTrace({
@@ -242,6 +251,8 @@ export function startTrace(opts: {
     query: opts.query,
     demoMode: opts.demoMode ?? activeHooks.demoMode,
     replayOf: opts.replayOf,
+    traceparent: opts.traceparent,
+    parentTraceId: opts.parentTraceId,
     replaySnapshot: opts.replaySnapshot,
   });
 
@@ -390,6 +401,7 @@ export function finishTrace(
   trace: ActiveTrace,
   statusCode: number,
   routeOverride?: string,
+  responseBytes?: number,
 ): Trace | undefined {
   if (trace.finished) return undefined;
   trace.finished = true;
@@ -429,6 +441,20 @@ export function finishTrace(
     );
 
     const runtimeMetrics = endRuntimeSample(trace.runtimeSample);
+    const finalResponseBytes =
+      typeof responseBytes === 'number' && Number.isFinite(responseBytes)
+        ? responseBytes
+        : trace.responseBytes;
+
+    let llmCostUsd = 0;
+    let llmTokens = 0;
+    for (const s of spans) {
+      if (s.kind !== 'llm') continue;
+      const c = s.attributes['llm.costUsd'];
+      const tok = s.attributes['llm.totalTokens'];
+      if (typeof c === 'number' && Number.isFinite(c)) llmCostUsd += c;
+      if (typeof tok === 'number' && Number.isFinite(tok)) llmTokens += tok;
+    }
 
     const anomalies = analyzeTrace(
       {
@@ -437,6 +463,7 @@ export function finishTrace(
         durationMs: endOffset,
         spans,
         runtime: runtimeMetrics,
+        responseBytes: finalResponseBytes,
       },
       { slowThresholdMs: activeHooks.slowThresholdMs },
     );
@@ -462,6 +489,11 @@ export function finishTrace(
       runtime: runtimeMetrics,
       ...(trace.replaySnapshot ? { replayable: true } : {}),
       ...(trace.replayOf ? { replayOf: trace.replayOf } : {}),
+      ...(typeof finalResponseBytes === 'number' ? { responseBytes: finalResponseBytes } : {}),
+      ...(trace.traceparent ? { traceparent: trace.traceparent } : {}),
+      ...(trace.parentTraceId ? { parentTraceId: trace.parentTraceId } : {}),
+      ...(llmCostUsd > 0 ? { llmCostUsd: Math.round(llmCostUsd * 1_000_000) / 1_000_000 } : {}),
+      ...(llmTokens > 0 ? { llmTokens } : {}),
       metadata: {
         headers: trace.headers,
         query: trace.query,

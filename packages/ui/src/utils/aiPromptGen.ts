@@ -57,6 +57,21 @@ function taskChecklistFor(anomaly: Anomaly): string[] {
         '- Avoid buffering unbounded arrays, strings, or payloads in memory during a single request.',
         '- Switch to streaming/pagination and ensure in-memory caches have strict size bounds.',
       ];
+    case 'LLM_STORM':
+      return [
+        '- Merge sequential LLM prompts into fewer calls, batch items, or parallelize independent calls with `Promise.all`.',
+        '- Add semantic/response caching to avoid duplicate model invocations inside one request.',
+      ];
+    case 'EXPENSIVE_LLM':
+      return [
+        '- Trim system/context prompt tokens or switch routine steps to a smaller/faster model tier.',
+        '- Enforce `max_tokens` limits and cache repeated prompt templates.',
+      ];
+    case 'OVERFETCH_PAYLOAD':
+      return [
+        '- Replace `SELECT *` with explicit column projections and add cursor/limit pagination.',
+        '- Strip heavy unused nested fields before serializing JSON responses.',
+      ];
   }
 }
 

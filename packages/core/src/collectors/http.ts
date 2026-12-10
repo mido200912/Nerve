@@ -3,6 +3,7 @@ import https from 'node:https';
 import moduleApi from 'node:module';
 import { getContext, startSpan, type SpanHandle } from '../context';
 import { redactUrl } from '../redactor';
+import { formatTraceparent } from '../traceparent';
 
 const HTTP_PATCHED_KEY = Symbol.for('nerve-xray.httpPatched');
 
@@ -65,12 +66,15 @@ function wrapHttpModule(
       }
 
       let handle: SpanHandle | null = null;
+      let tp = '';
       try {
         const meta = extractRequestMeta(protocol, args);
+        tp = formatTraceparent(ctx.trace.id, ctx.spanId, true);
         handle = startSpan(`${meta.method} ${meta.host}${meta.pathname}`, 'http-out', {
           'http.method': meta.method,
           'http.url': redactUrl(meta.fullUrl),
           'http.host': meta.host,
+          traceparent: tp,
         });
       } catch {
         handle = null;
@@ -79,6 +83,14 @@ function wrapHttpModule(
       const req = orig.apply(this, args);
       if (!handle) {
         return req;
+      }
+
+      try {
+        if (tp && !req.headersSent && !req.getHeader('traceparent')) {
+          req.setHeader('traceparent', tp);
+        }
+      } catch {
+        // Ignore immutable header errors.
       }
 
       const spanHandle = handle;

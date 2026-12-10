@@ -2,6 +2,20 @@
 
 All notable changes to **Nerve (`nerve-xray`)** are documented in this file.
 
+## [2.2.0] - 2026-12-10
+
+### Added
+- **LLM Cost, Token & TTFT X-Ray (`packages/core/src/collectors/llm.ts`):** Auto-detects OpenAI, Anthropic, Google Gemini, Mistral, Cohere, and Ollama `fetch` requests, captures tokens, TTFT, and estimated USD cost on `'llm'` spans, and flags `LLM_STORM` and `EXPENSIVE_LLM` anomalies.
+- **Watch & Auto-Replay on Save (`nerve-xray run --watch`, `packages/core/src/watcher.ts`):** Watches source files safely across platforms and automatically re-fires the latest replayable trace on save, emitting live `AUTO_REPLAY` updates.
+- **Concurrent Stress Replay (`POST /api/traces/:id/stress`, `nerve_stress_replay`, Dashboard `Stress ×25`):** Executes bounded concurrent load bursts (`1..100`) and computes `p50`/`p95`/`p99`, req/s throughput, error counts, and breaking-point concurrency.
+- **SQL `EXPLAIN` & Index Generator (`POST /api/explain`, `nerve_explain_query`, Dashboard `Explain SQL`):** Validates strictly single-statement read-only `SELECT` queries, detects full table scans, and generates copyable `CREATE INDEX` DDL.
+- **Zero-Code DB Wire-Protocol Proxy (`nerve-xray db-proxy`, `packages/core/src/db-proxy.ts`):** TCP proxy sniffing PostgreSQL v3, Redis RESP (with `AUTH` redaction), and MySQL queries with first-response timing.
+- **Git Commit Performance Comparison (`nerve-xray compare`, `packages/core/src/compare.ts`):** Compares route average/p95 latency, DB query counts, and anomalies across Git refs using temporary `git worktree` sandboxes.
+- **VS Code / Cursor / Antigravity Inline CodeLens Extension (`packages/vscode-extension`):** Zero-dependency TypeScript extension displaying inline anomaly CodeLens actions, Problem diagnostics, and live runtime lag status bar.
+- **W3C `traceparent` Distributed Mesh (`packages/core/src/traceparent.ts`):** Injects and correlates standard W3C `traceparent` headers across outgoing HTTP/fetch calls and incoming traces, plus `GET /api/stats` route + link summaries.
+- **Live Terminal Monitor (`nerve-xray top`, `packages/core/src/tui.ts`):** Full-screen ANSI terminal monitor displaying event-loop lag, V8 heap usage, slowest routes, and incoming traces.
+- **Payload Overfetch & `SELECT *` Detector (`OVERFETCH_PAYLOAD`):** Flags oversized JSON payloads (`>= 512 KB`) and unprojected slow/large `SELECT *` queries.
+
 ## [2.1.0] - 2026-12-09
 
 ### Added

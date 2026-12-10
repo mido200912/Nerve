@@ -232,7 +232,7 @@ export function ArchitecturalClosing({ onOpenPalette }: ArchitecturalClosingProp
               alt="Nerve logo"
               className="h-5 w-5 rounded object-cover ring-1 ring-hairline-strong"
             />
-            <span>nerve-xray v2.1.0</span>
+            <span>nerve-xray v2.2.0</span>
           </span>
           <span className="text-ink-subtle">·</span>
           <span>MIT License</span>

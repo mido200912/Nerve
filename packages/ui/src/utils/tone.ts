@@ -16,7 +16,11 @@ export function anomalyTone(anomaly: Anomaly): 'warning' | 'critical' {
     return 'critical';
   }
   if (
-    (anomaly.type === 'EVENT_LOOP_BLOCK' || anomaly.type === 'MEMORY_SPIKE') &&
+    (anomaly.type === 'EVENT_LOOP_BLOCK' ||
+      anomaly.type === 'MEMORY_SPIKE' ||
+      anomaly.type === 'LLM_STORM' ||
+      anomaly.type === 'EXPENSIVE_LLM' ||
+      anomaly.type === 'OVERFETCH_PAYLOAD') &&
     anomaly.severity === 'critical'
   ) {
     return 'critical';
@@ -52,6 +56,12 @@ export function anomalyBadge(anomaly: Anomaly, trace?: Pick<Trace, 'statusCode'>
       return 'LOOP LAG';
     case 'MEMORY_SPIKE':
       return 'MEM SPIKE';
+    case 'LLM_STORM':
+      return `LLM \u00d7${anomaly.affectedSpanIds.length}`;
+    case 'EXPENSIVE_LLM':
+      return 'LLM COST';
+    case 'OVERFETCH_PAYLOAD':
+      return 'OVERFETCH';
     case 'UNHANDLED_ERROR': {
       const code = trace && trace.statusCode >= 500 ? trace.statusCode : 500;
       return `${code} ERR`;

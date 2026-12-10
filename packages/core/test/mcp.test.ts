@@ -110,10 +110,12 @@ describe('MCP server', () => {
       'nerve_read_span_source',
       'nerve_replay_and_verify',
       'nerve_get_route_stats',
+      'nerve_stress_replay',
+      'nerve_explain_query',
     ]);
   });
 
-  it('executes trace listing, anomaly lookup, inspection, route stats, and safe source reads', async () => {
+  it('executes trace listing, anomaly lookup, inspection, route stats, explain query, and safe source reads', async () => {
     const ctx = seedStore();
 
     const listCall = await handleMcpRequest(
@@ -199,5 +201,36 @@ describe('MCP server', () => {
     const statsData = JSON.parse(statsText) as { endpoints: Array<{ route: string; p95Ms: number }> };
     expect(statsData.endpoints[0]?.route).toBe('/api/orders');
     expect(statsData.endpoints[0]?.p95Ms).toBe(420);
+
+    const explainCall = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'tools/call',
+        params: {
+          name: 'nerve_explain_query',
+          arguments: { sql: 'SELECT * FROM order_items WHERE order_id = 42' },
+        },
+      },
+      ctx,
+    );
+    const explainText = (explainCall?.result as { content: Array<{ text: string }> }).content[0]!.text;
+    const explainData = JSON.parse(explainText) as { fullTableScan: boolean; suggestedIndexes: string[] };
+    expect(explainData.fullTableScan).toBe(true);
+    expect(explainData.suggestedIndexes.length).toBeGreaterThan(0);
+
+    const unsafeExplain = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: {
+          name: 'nerve_explain_query',
+          arguments: { sql: 'DROP TABLE order_items;' },
+        },
+      },
+      ctx,
+    );
+    expect((unsafeExplain?.result as { isError?: boolean }).isError).toBe(true);
   });
 });

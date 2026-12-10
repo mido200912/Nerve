@@ -11,6 +11,20 @@ import {
 import { redactHeaders, redactQuery } from './redactor';
 import { captureReplaySnapshot, serializeReplayBody } from './replay';
 import { ensureRuntime } from './runtime';
+import { parseTraceparent } from './traceparent';
+
+function chunkByteLength(chunk: unknown, encoding?: unknown): number {
+  if (chunk === null || chunk === undefined) return 0;
+  if (Buffer.isBuffer(chunk)) return chunk.length;
+  if (chunk instanceof Uint8Array) return chunk.byteLength;
+  if (typeof chunk === 'string') {
+    return Buffer.byteLength(
+      chunk,
+      typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8',
+    );
+  }
+  return 0;
+}
 
 const PRELOAD_KEY = Symbol.for('nerve-xray.preloadActive');
 const SERVER_PATCHED_KEY = Symbol.for('nerve-xray.httpServerPatched');
@@ -106,6 +120,10 @@ function patchHttpServerEmit(
         typeof rawReplayOf === 'string' && rawReplayOf.length > 0
           ? rawReplayOf
           : undefined;
+      const rawTp = req.headers?.['traceparent'];
+      const parsedTp = parseTraceparent(rawTp);
+      const traceparentHeader =
+        typeof rawTp === 'string' ? rawTp : Array.isArray(rawTp) ? rawTp[0] : undefined;
 
       trace = startTrace({
         method: req.method ?? 'GET',
@@ -114,10 +132,41 @@ function patchHttpServerEmit(
         query,
         demoMode,
         replayOf,
+        traceparent: traceparentHeader,
+        parentTraceId: parsedTp?.traceId,
         replaySnapshot: captureReplaySnapshot(req),
       });
 
       const active = trace;
+      let responseBytes = 0;
+      try {
+        if (!res.headersSent) {
+          res.setHeader('x-nerve-trace-id', active.id);
+        }
+        const origWrite = res.write.bind(res);
+        res.write = ((...writeArgs: unknown[]) => {
+          try {
+            responseBytes += chunkByteLength(writeArgs[0], writeArgs[1]);
+          } catch {
+            // ignore
+          }
+          return (origWrite as (...a: unknown[]) => boolean)(...writeArgs);
+        }) as typeof res.write;
+        const origEnd = res.end.bind(res);
+        res.end = ((...endArgs: unknown[]) => {
+          try {
+            if (typeof endArgs[0] !== 'function') {
+              responseBytes += chunkByteLength(endArgs[0], endArgs[1]);
+            }
+          } catch {
+            // ignore
+          }
+          return (origEnd as (...a: unknown[]) => http.ServerResponse)(...endArgs);
+        }) as typeof res.end;
+      } catch {
+        // Fail-safe isolation.
+      }
+
       const finalize = () => {
         try {
           if (
@@ -132,7 +181,7 @@ function patchHttpServerEmit(
             typeof routePath === 'string'
               ? `${req.baseUrl ?? ''}${routePath}` || '/'
               : undefined;
-          finishTrace(active, res.statusCode || 200, routeOverride);
+          finishTrace(active, res.statusCode || 200, routeOverride, responseBytes);
         } catch {
           // Fail-safe isolation.
         }

@@ -32,7 +32,7 @@ export function Navbar({ onOpenPalette }: NavbarProps) {
             NERVE
           </span>
           <span className="hidden rounded-full bg-elevated px-2 py-0.5 font-mono text-[10px] text-ink-muted ring-1 ring-hairline tabular-nums sm:inline">
-            v2.1
+            v2.2
           </span>
         </a>
 

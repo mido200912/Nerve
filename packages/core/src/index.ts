@@ -28,6 +28,26 @@ import { getUiDir, startNerveServer } from './server';
 import { ignoreSourceFile } from './stack';
 import { computeRouteStats } from './stats';
 import { TraceStore } from './store';
+import { analyzeV22Anomalies } from './analyzers/v22';
+import {
+  detectLlmProvider,
+  estimateLlmCostUsd,
+  extractLlmRequestMeta,
+  extractLlmResponseMetrics,
+} from './collectors/llm';
+import { diffTraceSets, formatCompareTable, runGitCompare } from './compare';
+import {
+  detectProtocolKind,
+  parseMysqlWireQueries,
+  parsePostgresWireQueries,
+  parseRedisRespCommands,
+  startDbWireProxy,
+} from './db-proxy';
+import { explainSqlQuery, heuristicExplainSql, isSafeReadOnlySelect } from './explain';
+import { computePercentile, runStressReplay } from './stress';
+import { formatTraceparent, linkDistributedTraces, parseTraceparent } from './traceparent';
+import { renderTopFrame, runNerveTop } from './tui';
+import { startAutoReplayWatcher } from './watcher';
 import { NERVE_VERSION } from './version';
 
 export const nerve = Object.assign(createExpressMiddleware, {
@@ -72,6 +92,30 @@ export {
   MCP_TOOLS,
   runCli,
   runMcpBridge,
+  analyzeV22Anomalies,
+  detectLlmProvider,
+  estimateLlmCostUsd,
+  extractLlmRequestMeta,
+  extractLlmResponseMetrics,
+  diffTraceSets,
+  formatCompareTable,
+  runGitCompare,
+  detectProtocolKind,
+  parseMysqlWireQueries,
+  parsePostgresWireQueries,
+  parseRedisRespCommands,
+  startDbWireProxy,
+  explainSqlQuery,
+  heuristicExplainSql,
+  isSafeReadOnlySelect,
+  computePercentile,
+  runStressReplay,
+  formatTraceparent,
+  linkDistributedTraces,
+  parseTraceparent,
+  renderTopFrame,
+  runNerveTop,
+  startAutoReplayWatcher,
   NERVE_VERSION,
 };
 

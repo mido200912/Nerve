@@ -240,8 +240,8 @@ async function main() {
     const mcpInfoRes = await fetch(`http://127.0.0.1:${NERVE_PORT}/mcp/info`);
     const mcpInfo = await mcpInfoRes.json();
     allPassed &&= assert(
-      mcpInfoRes.ok && mcpInfo.ok && mcpInfo.tools?.length === 6,
-      'GET /mcp/info lists 6 MCP tools and client configs',
+      mcpInfoRes.ok && mcpInfo.ok && mcpInfo.tools?.length === 8,
+      'GET /mcp/info lists 8 MCP tools and client configs',
       JSON.stringify(mcpInfo),
     );
 
@@ -279,16 +279,36 @@ async function main() {
       method: 'tools/call',
       params: { name: 'nerve_get_route_stats', arguments: { sortBy: 'p95' } },
     });
+    const mcpExplainCall = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: {
+        name: 'nerve_explain_query',
+        arguments: { sql: 'SELECT * FROM order_items WHERE order_id = 101' },
+      },
+    });
+    const mcpStressCall = await postMcp(`http://127.0.0.1:${NERVE_PORT}/mcp`, {
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: {
+        name: 'nerve_stress_replay',
+        arguments: { traceId: fast.id, concurrency: 5, requests: 5 },
+      },
+    });
 
     allPassed &&= assert(
       mcpInit?.result?.protocolVersion === '2024-11-05' &&
-        mcpList?.result?.tools?.length === 6 &&
+        mcpList?.result?.tools?.length === 8 &&
         !mcpTracesCall?.result?.isError &&
         !mcpAnomCall?.result?.isError &&
         !mcpReplayCall?.result?.isError &&
-        !mcpStatsCall?.result?.isError,
-      'POST /mcp handles initialize, tools/list (6 tools), and tools/call (traces, anomalies, replay, stats)',
-      JSON.stringify({ mcpInit, mcpList, mcpReplayCall, mcpStatsCall }),
+        !mcpStatsCall?.result?.isError &&
+        !mcpExplainCall?.result?.isError &&
+        !mcpStressCall?.result?.isError,
+      'POST /mcp handles initialize, tools/list (8 tools), and tools/call (including explain & stress)',
+      JSON.stringify({ mcpInit, mcpList, mcpReplayCall, mcpStatsCall, mcpExplainCall, mcpStressCall }),
     );
 
     const uiHtml = await (await fetch(`http://127.0.0.1:${NERVE_PORT}/`)).text();

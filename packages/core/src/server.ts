@@ -5,11 +5,15 @@ import type { SupportedIDE, Trace, WSMessage } from '@nerve-xray/shared';
 import { WebSocket, WebSocketServer } from 'ws';
 import { openInEditor } from './editor';
 import { emitNerve, onNerveEvent } from './events';
+import { explainSqlQuery } from './explain';
 import { getMcpInfo, handleMcpRequest } from './mcp/server';
 import { getCurrentRuntimeHealth } from './monitors/runtime';
 import { ingestOtlpTraces } from './otlp';
 import { replayTrace } from './replay';
+import { computeRouteStats, type RouteStatsSort } from './stats';
 import type { TraceStore } from './store';
+import { runStressReplay } from './stress';
+import { linkDistributedTraces } from './traceparent';
 import { NERVE_VERSION } from './version';
 
 const MAX_PORT_ATTEMPTS = 20;
@@ -288,6 +292,28 @@ export async function startNerveServer(
 
         if (
           method === 'GET' &&
+          (pathname === '/__nerve/api/stats' || pathname === '/api/stats')
+        ) {
+          let sortBy: RouteStatsSort = 'p95';
+          try {
+            const sp = new URL(req.url || '/', 'http://127.0.0.1').searchParams.get('sortBy');
+            if (sp === 'errors' || sp === 'anomalies' || sp === 'count' || sp === 'p95') {
+              sortBy = sp;
+            }
+          } catch {
+            // default p95
+          }
+          const traces = opts.store.list();
+          sendJson(res, 200, {
+            totalTraces: traces.length,
+            routes: computeRouteStats(traces, sortBy),
+            distributedLinks: linkDistributedTraces(traces),
+          });
+          return;
+        }
+
+        if (
+          method === 'GET' &&
           (pathname === '/api/export' || pathname === '/__nerve/api/export')
         ) {
           applySecurityHeaders(res);
@@ -403,6 +429,70 @@ export async function startNerveServer(
           const traceId = decodeURIComponent(replayMatch[1]!);
           void replayTrace(traceId, opts.store)
             .then((result) => {
+              sendJson(res, 200, result);
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
+          return;
+        }
+
+        const stressMatch = /^\/(?:__nerve\/)?api\/traces\/([^/]+)\/stress$/.exec(
+          pathname,
+        );
+        if (method === 'POST' && stressMatch) {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          const traceId = decodeURIComponent(stressMatch[1]!);
+          void readJsonBody(req)
+            .catch(() => ({}))
+            .then(async (raw) => {
+              const body = (raw && typeof raw === 'object' ? raw : {}) as Record<
+                string,
+                unknown
+              >;
+              const concurrency =
+                typeof body.concurrency === 'number' ? body.concurrency : 25;
+              const requests =
+                typeof body.requests === 'number' ? body.requests : concurrency;
+              const result = await runStressReplay(traceId, opts.store, {
+                concurrency,
+                requests,
+              });
+              sendJson(res, 200, result);
+            })
+            .catch((err: unknown) => {
+              sendJson(res, 400, {
+                error: err instanceof Error ? err.message : String(err),
+              });
+            });
+          return;
+        }
+
+        if (
+          method === 'POST' &&
+          (pathname === '/api/explain' || pathname === '/__nerve/api/explain')
+        ) {
+          if (!isLocalRequestAllowed(req)) {
+            sendJson(res, 403, { error: 'Forbidden origin or host' });
+            return;
+          }
+          void readJsonBody(req)
+            .then(async (raw) => {
+              const body = (raw && typeof raw === 'object' ? raw : {}) as Record<
+                string,
+                unknown
+              >;
+              const sql = typeof body.sql === 'string' ? body.sql : '';
+              if (!sql.trim()) {
+                sendJson(res, 400, { error: 'sql is required' });
+                return;
+              }
+              const result = await explainSqlQuery(sql);
               sendJson(res, 200, result);
             })
             .catch((err: unknown) => {

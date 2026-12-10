@@ -1,6 +1,7 @@
 import {
   Activity,
   AlertTriangle,
+  Bot,
   Code2,
   CornerDownRight,
   Database,
@@ -33,6 +34,8 @@ export function KindIcon({
       return <Code2 className={className} strokeWidth={1.5} />;
     case 'cache':
       return <Layers className={className} strokeWidth={1.5} />;
+    case 'llm':
+      return <Bot className={className} strokeWidth={1.5} />;
     case 'error':
       return <AlertTriangle className={className} strokeWidth={1.5} />;
     case 'response':

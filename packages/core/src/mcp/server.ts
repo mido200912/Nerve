@@ -1,10 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Trace } from '@nerve-xray/shared';
+import { explainSqlQuery } from '../explain';
 import { replayTrace } from '../replay';
 import { normalizeFilePath } from '../stack';
 import { computeRouteStats, type RouteStatsSort } from '../stats';
 import type { TraceStore } from '../store';
+import { runStressReplay } from '../stress';
 import { NERVE_VERSION } from '../version';
 
 export interface McpToolDefinition {
@@ -132,6 +134,44 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           description: 'Metric to sort endpoints by (default "p95").',
         },
       },
+    },
+  },
+  {
+    name: 'nerve_stress_replay',
+    description:
+      'Run a concurrent load burst (e.g. 25x or 50x) against a replayable trace endpoint and return p50/p95/p99 latency, throughput (RPS), errors, and breaking-point telemetry.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        traceId: {
+          type: 'string',
+          description: 'Baseline replayable trace ID to load-test.',
+        },
+        concurrency: {
+          type: 'number',
+          description: 'Number of concurrent workers (1-100, default 25).',
+        },
+        requests: {
+          type: 'number',
+          description: 'Total requests to execute (defaults to concurrency).',
+        },
+      },
+      required: ['traceId'],
+    },
+  },
+  {
+    name: 'nerve_explain_query',
+    description:
+      'Analyze a read-only SQL SELECT query for full table scans, missing WHERE/LIMIT clauses, and generate CREATE INDEX recommendations.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sql: {
+          type: 'string',
+          description: 'Single read-only SELECT or WITH...SELECT SQL query to analyze.',
+        },
+      },
+      required: ['sql'],
     },
   },
 ];
@@ -410,6 +450,45 @@ async function executeTool(
         totalBufferedTraces: ctx.store.size,
         endpoints: stats,
       });
+    }
+
+    case 'nerve_stress_replay': {
+      const traceId = typeof rawArgs.traceId === 'string' ? rawArgs.traceId : '';
+      if (!traceId) {
+        return toolResult({ error: 'traceId is required' }, true);
+      }
+      const concurrency =
+        typeof rawArgs.concurrency === 'number' ? rawArgs.concurrency : 25;
+      const requests =
+        typeof rawArgs.requests === 'number' ? rawArgs.requests : concurrency;
+      try {
+        const result = await runStressReplay(traceId, ctx.store, {
+          concurrency,
+          requests,
+        });
+        return toolResult(result);
+      } catch (err) {
+        return toolResult(
+          { error: err instanceof Error ? err.message : String(err) },
+          true,
+        );
+      }
+    }
+
+    case 'nerve_explain_query': {
+      const sql = typeof rawArgs.sql === 'string' ? rawArgs.sql : '';
+      if (!sql.trim()) {
+        return toolResult({ error: 'sql is required' }, true);
+      }
+      try {
+        const result = await explainSqlQuery(sql);
+        return toolResult(result);
+      } catch (err) {
+        return toolResult(
+          { error: err instanceof Error ? err.message : String(err) },
+          true,
+        );
+      }
     }
 
     default:

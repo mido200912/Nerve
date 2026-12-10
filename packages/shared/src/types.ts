@@ -1,4 +1,4 @@
-export type SpanKind = 'http-in' | 'middleware' | 'db' | 'http-out' | 'function' | 'cache' | 'error';
+export type SpanKind = 'http-in' | 'middleware' | 'db' | 'http-out' | 'function' | 'cache' | 'llm' | 'error';
 export type SpanStatus = 'ok' | 'warning' | 'error';
 export type AnomalyType =
   | 'N_PLUS_ONE'
@@ -7,7 +7,10 @@ export type AnomalyType =
   | 'DUPLICATE_FETCH'
   | 'UNHANDLED_ERROR'
   | 'EVENT_LOOP_BLOCK'
-  | 'MEMORY_SPIKE';
+  | 'MEMORY_SPIKE'
+  | 'LLM_STORM'
+  | 'EXPENSIVE_LLM'
+  | 'OVERFETCH_PAYLOAD';
 export type AnomalySeverity = 'warning' | 'critical';
 
 export type SupportedIDE =
@@ -110,6 +113,11 @@ export interface Trace {
   runtime?: RuntimeMetrics;
   replayable?: boolean;
   replayOf?: string;
+  responseBytes?: number;
+  traceparent?: string;
+  parentTraceId?: string;
+  llmCostUsd?: number;
+  llmTokens?: number;
   metadata: {
     headers: Record<string, string>; // Redacted
     query: Record<string, string>;
@@ -124,7 +132,9 @@ export type WSMessage =
   | { type: 'TRACE_COMPLETE'; trace: Trace }
   | { type: 'TRACES_CLEARED' }
   | { type: 'REPLAY_RESULT'; diff: TraceDiff; replayedTrace: Trace }
-  | { type: 'RUNTIME_HEALTH'; eventLoopLagMs: number; heapUsedMb: number };
+  | { type: 'RUNTIME_HEALTH'; eventLoopLagMs: number; heapUsedMb: number }
+  | { type: 'STRESS_RESULT'; result: StressReplayResult }
+  | { type: 'AUTO_REPLAY'; event: WatchReplayEvent };
 
 export interface NerveConfig {
   port?: number;
@@ -143,4 +153,76 @@ export interface NerveConfig {
   ignorePaths?: Array<string | RegExp>;
   stackIgnore?: Array<string | RegExp>;
   silent?: boolean;
+  watchAutoReplay?: boolean;
+}
+
+export interface LlmMetrics {
+  provider: 'openai' | 'anthropic' | 'gemini' | 'mistral' | 'cohere' | 'ollama' | 'unknown';
+  model: string;
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+  estimatedCostUsd?: number;
+  ttftMs?: number;
+  streaming?: boolean;
+}
+
+export interface StressReplayResult {
+  baselineTraceId: string;
+  concurrency: number;
+  totalRequests: number;
+  successCount: number;
+  errorCount: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  throughputRps: number;
+  breakingPointConcurrency?: number;
+  sampleTraces: Array<{ traceId: string; statusCode: number; durationMs: number }>;
+}
+
+export interface SqlExplainResult {
+  sql: string;
+  engine: 'sqlite' | 'postgres' | 'mysql' | 'heuristic';
+  planSummary: string;
+  fullTableScan: boolean;
+  estimatedRows?: number;
+  executionTimeMs?: number;
+  suggestedIndexes: string[];
+  notes: string[];
+  rawPlan: unknown;
+}
+
+export interface CompareRouteRow {
+  route: string;
+  beforeAvgMs: number;
+  afterAvgMs: number;
+  deltaMs: number;
+  deltaPct: number;
+  beforeP95Ms: number;
+  afterP95Ms: number;
+  beforeQueries: number;
+  afterQueries: number;
+  anomaliesBefore: number;
+  anomaliesAfter: number;
+}
+
+export interface GitCompareReport {
+  baseRef: string;
+  headRef: string;
+  routes: CompareRouteRow[];
+  overallDeltaPct: number;
+  regressions: string[];
+  improvements: string[];
+  generatedAt: number;
+}
+
+export interface WatchReplayEvent {
+  changedFile: string;
+  replayedTraceId: string;
+  diff: TraceDiff;
+  triggeredAt: number;
 }
