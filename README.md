@@ -20,8 +20,9 @@
 - [Quickstart (Zero-Code or 2-Line Middleware)](#quickstart-zero-code-or-2-line-middleware)
 - [Universal Multi-Language Support (v2.1)](#universal-multi-language-support-v21)
 - [CI Performance Gate & Trace Snapshots](#ci-performance-gate--trace-snapshots)
-- [Automated Anomaly Detection (10 Detectors)](#automated-anomaly-detection-7-detectors)
+- [Automated Anomaly Detection (10 Detectors)](#automated-anomaly-detection-10-detectors)
 - [Dashboard Views & Developer Workflows](#dashboard-views--developer-workflows)
+- [v2.2 Workflow Tools (LLM, Stress, SQL Explain, TUI, DB Proxy & IDE Extension)](#v22-workflow-tools-llm-stress-sql-explain-tui-db-proxy--ide-extension)
 - [Embedded MCP Server (AI Self-Healing Loop)](#embedded-mcp-server-ai-self-healing-loop)
 - [Integrations (Express, Next.js, Manual Spans, Databases)](#integrations)
 - [Configuration Reference](#configuration-reference)
@@ -99,9 +100,9 @@ Start your server and open **`http://localhost:4319`**.
 
 ---
 
-## Automated Anomaly Detection (7 Detectors)
+## Automated Anomaly Detection (10 Detectors)
 
-Nerve runs its analyzer (`packages/core/src/analyzer.ts`) automatically whenever a trace finishes:
+Nerve runs its analyzer (`packages/core/src/analyzer.ts` and `packages/core/src/analyzers/v22.ts`) automatically whenever a trace finishes:
 
 | Anomaly | Severity | Trigger Threshold | Concrete Savings & Fix |
 | --- | --- | --- | --- |
@@ -112,17 +113,45 @@ Nerve runs its analyzer (`packages/core/src/analyzer.ts`) automatically whenever
 | `UNHANDLED_ERROR` | `critical` | Any span with `status === 'error'` or `statusCode >= 500` (pinpoints deepest error span) | Guards & structured error handling at exact root-cause line |
 | `EVENT_LOOP_BLOCK` | `warning` / `critical` | Max event-loop delay `>= 50ms` (`critical` if `>= 150ms`) via `perf_hooks.monitorEventLoopDelay` | Offload CPU work to `worker_threads`, stream, or chunk async |
 | `MEMORY_SPIKE` | `warning` / `critical` | Single-request V8 heap delta `>= 25 MB` (`critical` if `>= 80 MB`) | Stream payloads instead of buffering and bound caches |
+| `LLM_STORM` | `warning` / `critical` | `>= 3` `llm` spans in one trace (`critical` if `>= 5` calls or `>= 2000ms` total LLM latency) | Batch prompts, deduplicate calls, or parallelize independent chain steps |
+| `EXPENSIVE_LLM` | `warning` / `critical` | Trace LLM cost `>= $0.02` (`critical` if `>= $0.10`) or `>= 8,000` total tokens | Trim context windows, cap `max_tokens`, cache responses, or route to smaller models |
+| `OVERFETCH_PAYLOAD` | `warning` / `critical` | HTTP response body `>= 512 KB` (`critical` if `>= 2 MB`) or `SELECT *` `db` span taking `>= 40ms` / returning `>= 100` rows | Replace `SELECT *` with explicit column projection and add pagination |
 
 ---
 
 ## Dashboard Views & Developer Workflows
 
-1. **Circuit X-Ray:** Left-to-right execution DAG (`Client -> Route -> Middlewares -> DB / HTTP / Cache / Function -> Response`) with `requestAnimationFrame` SVG pulse particles, replay animation, and N+1 storm grouping toggle.
-2. **Waterfall Timeline:** Exact horizontal timing bars showing parallel execution vs. sequential blocking, with an interactive anomaly callout lane at the top.
-3. **Route Stats (`p50` / `p95`):** Live per-endpoint aggregation table tracking hit count, `p50`, `p95`, max latency, average DB queries, 5xx error rate, and top anomaly types (click any row to jump directly to its traces).
-4. **Replay & Compare:** Re-fires the exact captured local request and renders a **Before vs. After Diff Banner** showing latency delta (`-XX% faster`), DB query reduction, and resolved anomalies.
-5. **Copy All Issues / Send to AI:** Copy a single issue prompt, a one-line MCP CLI command (`opencode run`, `claude`, `gemini`), or **Copy All Issues** to hand every deduplicated problem across all buffered traces to your AI assistant at once.
-6. **Export / Import Traces:** Download buffered traces as JSON or upload a saved trace file directly in the top bar.
+The local dashboard (`packages/ui`) is built as a keyboard-first observability workbench:
+
+1. **Command Palette (`⌘K` / `Ctrl+K`) & Single-Key Navigation:** Instant searchable command bar to switch views (`C` Circuit, `W` Waterfall, `A` APIs), step through traces (`j` / `k` / `↑` / `↓`), pause/resume streaming (`Space`), replay active traces, trigger `Stress ×25`, or copy all issues.
+2. **Trace Feed & Live Latency Pulse:** Left sidebar with a real-time 32-request SVG latency sparkline strip, 4-tab filters (`All`, `Issues`, `5xx`, `Slow`), relative duration heat hairlines, payload `KB`, and per-trace LLM cost badges.
+3. **Circuit X-Ray Canvas:** Left-to-right execution DAG (`Client -> Route -> Middlewares -> DB / HTTP / LLM / Cache / Function -> Response`) with state-reactive ambient lighting, colored span-kind rails, floating Time Composition bar (`DB / HTTP / LLM / App`), N+1 grouping toggle, and animated SVG pulses.
+4. **Waterfall Timeline with Hover Crosshair:** Exact horizontal timing bars with span-kind filters (`All`, `DB`, `HTTP`, `LLM`, `Fn`, `Err`), anomaly callout lane, parent-child depth guides, and a live `+XXXms` hover scrub crosshair.
+5. **APIs Intelligence View (`p50` / `p95` / `p99`):** Cohesive 6-metric telemetry strip paired with searchable/filterable endpoints, per-endpoint trend sparklines, shared-scale `p50 · p95 · Max` visual range bars, and inline `Replay` / `×25` quick actions.
+6. **Tabbed Inspector (`Overview`, `Issues`, `Headers`):** One-click **Replay & Compare**, **Stress ×25** burst metrics, **Copy cURL**, **Explain SQL** (with copyable `CREATE INDEX` DDL), **Open in IDE**, and **Copy AI Fix Prompt**.
+
+---
+
+## v2.2 Workflow Tools (LLM, Stress, SQL Explain, TUI, DB Proxy & IDE Extension)
+
+- **Watch & Auto-Replay on Save (`--watch`):** Watch source files (`fs.watch`) and automatically re-fire the latest replayable trace on save, streaming live `AUTO_REPLAY` diffs to the dashboard:
+  ```bash
+  npx nerve-xray run --watch -- npm run dev
+  ```
+- **Concurrent Stress Replay (`Stress ×25` / `POST /api/traces/:id/stress`):** Fires bounded `1..100` concurrent bursts against any captured request and computes `p50`, `p95`, `p99`, req/s throughput, errors, and concurrency breaking points (`nerve_stress_replay` over MCP).
+- **LLM Cost, Token & TTFT X-Ray:** Automatically detects **OpenAI**, **Anthropic**, **Google Gemini**, **Mistral**, **Cohere**, and **Ollama** `fetch` calls, parses token usage & TTFT from JSON/SSE/NDJSON responses, and computes per-request USD cost.
+- **SQL `EXPLAIN` & Index Generator (`POST /api/explain`):** Validates single read-only `SELECT` / `WITH ... SELECT` queries (blocking chained `;`, comments, and mutating keywords), flags sequential scans and `LIKE '%...'` patterns, and outputs ready-to-run `CREATE INDEX CONCURRENTLY ...` DDL.
+- **Zero-Code TCP DB Wire Proxy (`nerve-xray db-proxy`):** Intercepts raw **PostgreSQL v3**, **Redis RESP** (auto-redacting `AUTH [REDACTED]`), and **MySQL** wire traffic with response timing without touching ORMs:
+  ```bash
+  npx nerve-xray db-proxy --target 127.0.0.1:5432 --listen 6432
+  ```
+- **Git Commit Performance Diff (`nerve-xray compare`):** Spawns isolated temporary `git worktree` sandboxes to benchmark endpoint latency, SQL counts, and anomalies between any two commits/branches:
+  ```bash
+  npx nerve-xray compare --base main --head HEAD --cmd "node server.js" --routes /api/orders,/api/checkout
+  ```
+- **Live Terminal Monitor (`nerve-xray top`):** Full-screen ANSI terminal dashboard polling live traces, route `p95` stats, V8 heap, and event-loop lag over `GET /api/stats` and WebSockets.
+- **W3C `traceparent` Distributed Mesh:** Automatically injects standard W3C `traceparent` headers on outbound `fetch` / `node:http` calls, extracts incoming headers on server ingress, and links cross-service traces (`linkDistributedTraces`, exposed in `GET /api/stats`).
+- **VS Code / Cursor / Antigravity Extension (`packages/vscode-extension`):** Zero-dependency TypeScript extension rendering inline CodeLens diagnostics (`Nerve: N_PLUS_ONE (-396ms) · Open X-Ray · Copy AI Fix`), Problem squiggles, and a live status bar lag readout.
 
 ---
 
@@ -130,7 +159,7 @@ Nerve runs its analyzer (`packages/core/src/analyzer.ts`) automatically whenever
 
 Nerve includes a built-in Model Context Protocol JSON-RPC 2.0 server on both HTTP (`POST http://127.0.0.1:4319/mcp`, `GET /mcp/info`) and `stdio` (`npx nerve-xray mcp --port 4319`). Click **Connect AI / MCP** in the dashboard top bar for ready-to-copy configurations and a live endpoint verifier.
 
-### Available MCP Tools (6)
+### Available MCP Tools (8)
 
 | Tool | Arguments | Description |
 | --- | --- | --- |
@@ -140,6 +169,8 @@ Nerve includes a built-in Model Context Protocol JSON-RPC 2.0 server on both HTT
 | `nerve_read_span_source` | `{ traceId, spanId, contextLines? }` | Read numbered source lines around the span's location (sandboxed inside `projectRoot`) |
 | `nerve_replay_and_verify` | `{ traceId }` | Re-fire the captured request and return the before/after `TraceDiff` |
 | `nerve_get_route_stats` | `{ sortBy?: 'p95' \| 'errors' \| 'anomalies' \| 'count' }` | Aggregate `p50`, `p95`, error rate, and DB query averages per endpoint |
+| `nerve_stress_replay` | `{ traceId, concurrency?, requests? }` | Run concurrent load bursts (`1..100`) and return `p50`/`p95`/`p99`, RPS, errors, and breaking point |
+| `nerve_explain_query` | `{ sql }` | Validate a single read-only `SELECT` query, detect full scans, and output `CREATE INDEX` DDL |
 
 ### Quick MCP Client Snippets
 
@@ -343,19 +374,19 @@ curl -s -X POST http://127.0.0.1:4319/api/import -H "Content-Type: application/j
 
 ```mermaid
 flowchart LR
-  Req["HTTP / Preload / Next.js / Task"] --> ALS["AsyncLocalStorage + perf_hooks Monitor"]
-  OTLP["OTLP/HTTP (POST /v1/traces) — Python / Go / Rust / Java"] --> Analyzer["Anomaly Analyzer (7 Detectors) + Route Stats"]
-  Proxy["Transparent HTTP Proxy (:4320)"] --> Analyzer
-  ALS --> Fetch["fetch / http-out Collector"]
+  Req["HTTP / Preload (--watch) / Next.js / Task"] --> ALS["AsyncLocalStorage + perf_hooks Monitor"]
+  OTLP["OTLP/HTTP (POST /v1/traces) — Python / Go / Rust / Java"] --> Analyzer["Anomaly Analyzer (10 Detectors) + Route Stats"]
+  Proxy["HTTP Proxy (:4320) & DB Wire Proxy"] --> Analyzer
+  ALS --> Fetch["fetch / http-out / LLM / W3C traceparent"]
   ALS --> DB["DB Collectors (pg / Prisma / SQLite / mysql2 / ioredis / mongoose)"]
   ALS --> Stack["Cross-Platform V8 Stack Extractor"]
   ALS --> Redact["Secret & PII Redactor"]
   Redact --> Bus["nerveBus Event Stream"]
   ALS --> Analyzer
   Analyzer --> Ring["In-Memory Ring Buffer + Server-Only Replay Snapshots"]
-  Bus --> WS["Embedded HTTP + WS + Replay + OTLP + Snapshot + MCP Server (:4319)"]
+  Bus --> WS["Embedded HTTP + WS + Replay + Stress + Explain + OTLP + MCP (8 Tools) (:4319)"]
   Ring --> WS
-  WS --> UI["React Flow Circuit Board, Waterfall, Route Stats & AI Hub"]
+  WS --> UI["Dashboard UI, nerve-xray top TUI & VS Code CodeLens Extension"]
 ```
 
 - **Sensitive Data Redaction:** Keys matching `/authorization|cookie|set-cookie|token|secret|password|passwd|api[-_]?key|credit/i` are masked with `[REDACTED]` across headers, query parameters, URLs, span attributes, OTLP attributes, and deep DB args before buffering or WebSocket broadcast.
@@ -390,15 +421,16 @@ Monorepo layout:
 
 ```text
 Nerve/
-├── .github/             # CI workflow + issue templates
+├── .github/                  # CI workflow + issue templates
 ├── packages/
-│   ├── shared/          # @nerve-xray/shared — TypeScript contracts
-│   ├── core/            # nerve-xray — Standalone npm package, CLI, preload, OTLP, proxy, MCP, server
-│   ├── ui/              # @nerve-xray/ui — Vite + React + Tailwind + React Flow UI
-│   └── cli/             # @nerve-xray/cli — Monorepo CLI wrapper
-├── website/             # Interactive landing page (https://nerve-v1.vercel.app)
+│   ├── shared/               # @nerve-xray/shared — TypeScript contracts
+│   ├── core/                 # nerve-xray — Standalone npm package, CLI, preload, OTLP, proxy, DB wire proxy, stress, explain, TUI, MCP
+│   ├── ui/                   # @nerve-xray/ui — Keyboard-first Circuit, Waterfall, APIs Intelligence, and Tabbed Inspector UI
+│   ├── cli/                  # @nerve-xray/cli — Monorepo CLI wrapper
+│   └── vscode-extension/     # Zero-dependency VS Code / Cursor / Antigravity inline CodeLens & diagnostics extension
+├── website/                  # Interactive v2.2 landing page (Hero + LLM Storm + Stress ×25, CLI workbench, SQL EXPLAIN lab, CodeLens preview, Light/Dark mode)
 └── examples/
-    └── demo-app/        # 6-scenario Express + mock DB/API playground
+    └── demo-app/             # 6-scenario Express + mock DB/API playground
 ```
 
 ---
