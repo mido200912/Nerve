@@ -9,6 +9,8 @@ import { OpticalXRayLens } from './components/OpticalXRayLens';
 import { OscilloscopeSection } from './components/OscilloscopeSection';
 import { SetupGeneratorSection } from './components/SetupGeneratorSection';
 import { SnapshotInspectorSection } from './components/SnapshotInspectorSection';
+import { SqlAndIdeSection } from './components/SqlAndIdeSection';
+import { TerminalWorkbenchSection } from './components/TerminalWorkbenchSection';
 import { XRayHud } from './components/XRayHud';
 import { XRaySection } from './components/XRaySection';
 import { ThemeProvider } from './context/ThemeContext';
@@ -59,6 +61,14 @@ export function App() {
 
               <XRaySection id="xray-lens" spanId="route-xray">
                 <OpticalXRayLens />
+              </XRaySection>
+
+              <XRaySection id="terminal-band" spanId="terminal">
+                <TerminalWorkbenchSection />
+              </XRaySection>
+
+              <XRaySection id="sql-ide-section" spanId="sql-ide">
+                <SqlAndIdeSection />
               </XRaySection>
 
               <XRaySection id="detectors" spanId="detectors">

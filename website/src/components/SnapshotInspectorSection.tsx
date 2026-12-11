@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, FileJson, RotateCcw, Upload } from 'lucide-react';
+import { Check, Copy, FileJson, Gauge, RotateCcw, Upload } from 'lucide-react';
 
 interface ParsedSpan {
   id: string;
@@ -275,7 +275,7 @@ export function SnapshotInspectorSection() {
       </div>
 
       {/* File Dropzone + Reset Bar */}
-      <div className="mt-10 specular-rim overflow-hidden rounded-2xl bg-stage">
+      <div className="mt-10 overflow-hidden rounded-xl border border-hairline-strong bg-stage">
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
@@ -344,7 +344,7 @@ export function SnapshotInspectorSection() {
                         </span>
                       </div>
                       <div className="mt-1 font-mono text-[11px] text-ink-subtle">
-                        {t.spans.length} spans · {t.anomalies.length} anomalies
+                        {t.spans.length} spans, {t.anomalies.length} anomalies
                       </div>
                     </div>
 
@@ -359,8 +359,8 @@ export function SnapshotInspectorSection() {
 
               {/* Interactive Blast Radius / Pool Saturation Calculator */}
               <div className="space-y-4 p-5 font-mono text-xs">
-                <div className="text-[11px] uppercase tracking-wider text-ink-subtle">
-                  Blast Radius At Scale
+                <div className="text-[11px] text-ink-subtle">
+                  Pool saturation at scale
                 </div>
 
                 <div>
@@ -421,7 +421,7 @@ export function SnapshotInspectorSection() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="font-mono text-xs text-ink-muted">
-                    {selectedTrace.id} · {selectedTrace.spans.length} spans
+                    {selectedTrace.id} ({selectedTrace.spans.length} spans)
                   </div>
                   <h3 className="font-display text-lg font-semibold text-ink">
                     {selectedTrace.method} {selectedTrace.route}
@@ -459,14 +459,28 @@ export function SnapshotInspectorSection() {
                       : sp.kind === 'http-out' || sp.kind === 'db'
                         ? 'bg-amber/65'
                         : 'bg-emerald/55';
+                  const isSqlSelect =
+                    sp.kind === 'db' && /\bselect\b/i.test(sp.name);
 
                   return (
                     <div
                       key={sp.id}
                       className="grid grid-cols-12 items-center gap-2 font-mono text-[11px]"
                     >
-                      <div className="col-span-5 truncate text-ink-muted" title={sp.name}>
-                        {sp.name}
+                      <div className="col-span-5 flex items-center gap-1.5 min-w-0">
+                        <span className="truncate text-ink-muted" title={sp.name}>
+                          {sp.name}
+                        </span>
+                        {isSqlSelect && (
+                          <a
+                            href="#sql-ide"
+                            title="Jump to SQL EXPLAIN analyzer"
+                            className="inline-flex shrink-0 items-center gap-1 rounded border border-hairline px-1.5 py-0.5 text-[9.5px] text-amber hover:border-amber/60"
+                          >
+                            <Gauge className="h-2.5 w-2.5" strokeWidth={1.5} />
+                            <span>EXPLAIN</span>
+                          </a>
+                        )}
                       </div>
                       <div className="col-span-5 relative h-4 rounded bg-elevated">
                         <div

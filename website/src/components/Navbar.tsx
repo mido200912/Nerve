@@ -4,8 +4,8 @@ import { useXRay } from '../context/XRayContext';
 
 const NAV_LINKS = [
   { href: '#xray-lens', label: 'Route X-Ray' },
-  { href: '#setup', label: 'Setup' },
-  { href: '#inspector', label: 'Inspector' },
+  { href: '#terminal', label: 'Terminal' },
+  { href: '#sql-ide', label: 'SQL & IDE' },
   { href: '#detectors', label: 'Detectors' },
   { href: '#mcp-loop', label: 'MCP' },
 ];

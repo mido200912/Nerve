@@ -7,26 +7,22 @@ import {
   type McpClientSetup,
 } from '../data/mcpData';
 
-const LOOP_STEPS = [
+const WORKFLOW_ITEMS = [
   {
-    step: '01',
-    title: 'Detect Anomaly',
-    detail: 'Analyzer flags N+1, Waterfall, or Loop Stall live in RAM.',
+    title: 'Detect in RAM',
+    detail: 'Analyzer flags N+1 loops, waterfalls, LLM token storms, and event-loop stalls as requests complete.',
   },
   {
-    step: '02',
-    title: 'AI Reads Span + Source via MCP',
-    detail: 'Agent calls nerve_read_span_source for exact AST context.',
+    title: 'Read span source',
+    detail: 'Agent calls nerve_read_span_source or nerve_explain_query to inspect exact AST lines inside projectRoot.',
   },
   {
-    step: '03',
-    title: 'Agent Patches Code',
-    detail: 'Replaces loop queries or serial awaits with minimal diff.',
+    title: 'Patch handler',
+    detail: 'Agent batches queries, parallelizes I/O, or applies suggested CREATE INDEX DDL with minimal diff.',
   },
   {
-    step: '04',
-    title: 'Auto-Replay & Diff Verify',
-    detail: 'nerve_replay_and_verify proves -94.4% drop & 0 anomalies.',
+    title: 'Replay and stress verify',
+    detail: 'nerve_replay_and_verify and nerve_stress_replay confirm latency delta and p95 stability.',
   },
 ];
 
@@ -42,7 +38,7 @@ export function McpSelfHealingSection() {
     MCP_TOOL_PREVIEWS.find((t) => t.name === selectedTool) ?? MCP_TOOL_PREVIEWS[0];
 
   return (
-    <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 py-20 sm:px-6 lg:px-10 lg:py-28">
+    <div className="mx-auto max-w-[1280px] border-t border-hairline px-4 py-20 sm:px-6 lg:px-10 lg:py-24">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-[740px]">
           <h2 className="font-display text-3xl font-semibold tracking-tightest text-ink sm:text-5xl">
@@ -60,7 +56,7 @@ export function McpSelfHealingSection() {
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Agent Setup (6)
+            Agent setup (6)
           </button>
           <button
             type="button"
@@ -71,29 +67,19 @@ export function McpSelfHealingSection() {
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Live MCP Tools (6)
+            MCP tools (8)
           </button>
         </div>
       </div>
 
-      {/* 4-Step Autonomous Self-Healing Strip */}
-      <div className="relative mt-12 grid grid-cols-1 gap-6 border-y border-hairline py-7 md:grid-cols-4 md:gap-8">
-        {LOOP_STEPS.map((item, idx) => (
-          <div key={item.step} className="relative flex flex-col">
-            <div className="flex items-center gap-2.5 font-mono text-xs">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald/15 text-[11px] text-emerald ring-1 ring-emerald/45 tabular-nums">
-                {item.step}
-              </span>
-              <span className="font-medium text-ink">{item.title}</span>
+      {/* Plain Architectural Workflow Strip (Zero numbered circles or connector clichés) */}
+      <div className="mt-10 grid grid-cols-1 gap-6 border-y border-hairline py-6 md:grid-cols-4 md:gap-8">
+        {WORKFLOW_ITEMS.map((item) => (
+          <div key={item.title} className="space-y-1.5">
+            <div className="font-display text-sm font-medium text-ink">
+              {item.title}
             </div>
-            <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">{item.detail}</p>
-
-            {idx < LOOP_STEPS.length - 1 && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-4 top-3 hidden h-px w-6 bg-gradient-to-r from-emerald/55 to-transparent md:block"
-              />
-            )}
+            <p className="text-sm leading-relaxed text-ink-muted">{item.detail}</p>
           </div>
         ))}
       </div>
@@ -115,7 +101,7 @@ export function McpSelfHealingSection() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setSelectedClient(client.id)}
-                    className={`rounded-full px-4 py-2 font-mono text-xs transition-all duration-150 active:scale-[0.97] ${
+                    className={`rounded-full px-4 py-2 font-mono text-xs transition-colors duration-150 active:scale-[0.97] ${
                       active
                         ? 'bg-emerald/15 text-emerald ring-1 ring-emerald/55'
                         : 'bg-stage text-ink-muted ring-1 ring-hairline hover:text-ink'
@@ -139,14 +125,12 @@ export function McpSelfHealingSection() {
 
               <div className="space-y-4 py-2 font-mono text-xs lg:col-span-4">
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider text-ink-subtle">
-                    Transport Bridge
-                  </div>
+                  <div className="text-[11px] text-ink-subtle">Transport bridge</div>
                   <div className="mt-1 text-ink">{activeClient.transport}</div>
                 </div>
                 <div className="border-t border-hairline pt-4">
-                  <div className="text-[10px] uppercase tracking-wider text-ink-subtle">
-                    Zero-Restart HTTP Discovery
+                  <div className="text-[11px] text-ink-subtle">
+                    HTTP JSON-RPC discovery
                   </div>
                   <p className="mt-1 leading-relaxed text-ink-muted">
                     Query <span className="text-emerald">GET http://127.0.0.1:4319/mcp/info</span>{' '}
@@ -161,7 +145,7 @@ export function McpSelfHealingSection() {
             <div
               role="tablist"
               aria-label="Live MCP tools"
-              className="divide-y divide-hairline border-y border-hairline lg:col-span-4"
+              className="max-h-[420px] divide-y divide-hairline overflow-y-auto border-y border-hairline lg:col-span-4"
             >
               {MCP_TOOL_PREVIEWS.map((tool) => {
                 const active = tool.name === activeTool.name;
@@ -172,7 +156,7 @@ export function McpSelfHealingSection() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setSelectedTool(tool.name)}
-                    className={`block w-full px-3 py-3.5 text-left transition-colors ${
+                    className={`block w-full px-3 py-3 text-left transition-colors ${
                       active ? 'bg-stage' : 'hover:bg-stage/50'
                     }`}
                   >
@@ -210,20 +194,15 @@ export function McpSelfHealingSection() {
         )}
       </div>
 
-      {/* Hybrid IDE Launcher Typographic Ribbon */}
+      {/* Supported IDEs Strip (Zero middle dots) */}
       <div className="mt-12 flex flex-col justify-between gap-4 border-t border-hairline pt-6 sm:flex-row sm:items-center">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-xs text-ink-muted">
-          {SUPPORTED_IDES.map((ide, idx) => (
-            <span key={ide} className="inline-flex items-center gap-4">
-              <span className="text-ink">{ide}</span>
-              {idx < SUPPORTED_IDES.length - 1 && (
-                <span className="text-ink-subtle">·</span>
-              )}
-            </span>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-ink">
+          {SUPPORTED_IDES.map((ide) => (
+            <span key={ide}>{ide}</span>
           ))}
         </div>
         <div className="font-mono text-[11px] text-ink-subtle">
-          Hybrid CLI (--goto) + URI fallback · spawn shell: false
+          Hybrid CLI (--goto) + URI fallback, spawn shell: false
         </div>
       </div>
     </div>

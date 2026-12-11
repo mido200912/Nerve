@@ -173,13 +173,61 @@ export const MCP_TOOL_PREVIEWS: McpToolPreview[] = [
   ]
 }`,
   },
+  {
+    name: 'nerve_stress_replay',
+    tagline: 'Concurrent load burst (25x-100x) with breaking point detection',
+    description:
+      'Fires concurrent HTTP replay bursts against any captured trace and reports p50/p95/p99 latency, req/s throughput, errors, and concurrency breaking point.',
+    requestJson: `{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "tools/call",
+  "params": {
+    "name": "nerve_stress_replay",
+    "arguments": { "traceId": "tr_94f8e1a2", "concurrency": 25 }
+  }
+}`,
+    responseJson: `{
+  "concurrency": 25,
+  "successCount": 21,
+  "errorCount": 4,
+  "p50Ms": 1180.0,
+  "p95Ms": 2940.0,
+  "throughputRps": 16.4,
+  "breakingPointConcurrency": 18
+}`,
+  },
+  {
+    name: 'nerve_explain_query',
+    tagline: 'Read-only SQL EXPLAIN and CREATE INDEX generator',
+    description:
+      'Validates single read-only SELECT statements, flags full table scans or SELECT * overfetches, and outputs exact CREATE INDEX DDL.',
+    requestJson: `{
+  "jsonrpc": "2.0",
+  "id": 8,
+  "method": "tools/call",
+  "params": {
+    "name": "nerve_explain_query",
+    "arguments": {
+      "sql": "SELECT * FROM order_items WHERE order_id = 1042"
+    }
+  }
+}`,
+    responseJson: `{
+  "engine": "heuristic",
+  "fullTableScan": true,
+  "suggestedIndexes": [
+    "CREATE INDEX CONCURRENTLY idx_order_items_order_id ON order_items (order_id);"
+  ]
+}`,
+  },
 ];
 
 export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'antigravity',
     label: 'Google Antigravity',
-    transport: 'stdio bridge · npx -y nerve-xray mcp --port 4319',
+    transport: 'stdio bridge: npx -y nerve-xray mcp --port 4319',
     fileHint: 'mcp_config.json',
     lang: 'json',
     snippet: `{
@@ -194,7 +242,7 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'opencode',
     label: 'OpenCode',
-    transport: 'local MCP · opencode.json',
+    transport: 'local MCP: opencode.json',
     fileHint: 'opencode.json',
     lang: 'json',
     snippet: `{
@@ -209,7 +257,7 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'claudeCode',
     label: 'Claude Code',
-    transport: 'CLI add + live HTTP JSON-RPC on 127.0.0.1:4319/mcp',
+    transport: 'CLI add + HTTP JSON-RPC on 127.0.0.1:4319/mcp',
     fileHint: 'terminal',
     lang: 'bash',
     snippet: `claude mcp add nerve -- npx -y nerve-xray mcp --port 4319
@@ -220,7 +268,7 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'geminiCli',
     label: 'Gemini CLI',
-    transport: 'stdio bridge · ~/.gemini/settings.json',
+    transport: 'stdio bridge: ~/.gemini/settings.json',
     fileHint: '~/.gemini/settings.json',
     lang: 'json',
     snippet: `{
@@ -235,7 +283,7 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'cursor',
     label: 'Cursor',
-    transport: 'stdio bridge · .cursor/mcp.json',
+    transport: 'stdio bridge: .cursor/mcp.json',
     fileHint: '.cursor/mcp.json',
     lang: 'json',
     snippet: `{
@@ -250,7 +298,7 @@ export const MCP_CLIENT_SETUPS: McpClientSetup[] = [
   {
     id: 'windsurf',
     label: 'Windsurf',
-    transport: 'stdio bridge · ~/.codeium/windsurf/mcp_config.json',
+    transport: 'stdio bridge: ~/.codeium/windsurf/mcp_config.json',
     fileHint: '~/.codeium/windsurf/mcp_config.json',
     lang: 'json',
     snippet: `{

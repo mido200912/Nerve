@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Command, Copy, Play, RotateCcw, Zap } from 'lucide-react';
+import { Check, Command, Copy, Gauge, Play, RotateCcw, Zap } from 'lucide-react';
 import { HERO_SCENARIOS, type ScenarioId } from '../data/heroScenarios';
 import { CodeBlock } from './CodeBlock';
 import { HeroFiberCanvas, type CanvasBenchPhase } from './HeroFiberCanvas';
@@ -20,6 +20,7 @@ interface HeroStageProps {
 const STREAM_ORDER: ScenarioId[] = [
   'n_plus_one',
   'waterfall',
+  'llm_storm',
   'event_loop',
   'unhandled_error',
 ];
@@ -29,6 +30,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
   const [phase, setPhase] = useState<CanvasBenchPhase>('idle');
   const [sweepProgress, setSweepProgress] = useState(0);
   const [mcpStep, setMcpStep] = useState<0 | 1 | 2 | 3>(0);
+  const [stressOpen, setStressOpen] = useState(false);
   const [displayMs, setDisplayMs] = useState(0);
   const [copiedCmd, setCopiedCmd] = useState(false);
 
@@ -90,6 +92,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
       setScenarioId(targetId);
       const target = HERO_SCENARIOS[targetId];
       setMcpStep(0);
+      setStressOpen(false);
       setSweepProgress(0);
       setPhase('firing');
       animateLatency(0, target.faultLatencyMs, 760);
@@ -221,7 +224,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
           </button>
 
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-ink-subtle">
-            <span>1 dep (ws) · 0 Docker · Port 4319</span>
+            <span>Single dep (ws), no Docker, port 4319</span>
             <button
               type="button"
               onClick={onOpenPalette}
@@ -237,11 +240,11 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
       {/* Split Live Pulse Stage: Left Request Stream + Right Fiber Canvas & Stack Frame */}
       <div className="mt-8 specular-rim overflow-hidden rounded-2xl bg-stage">
         <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* Left Rail: Selectable Live HTTP Request Stream (Sentry + Vercel vibe) */}
+          {/* Left Rail: Selectable Live HTTP Request Stream */}
           <div className="border-b border-hairline lg:col-span-4 lg:border-b-0 lg:border-r">
-            <div className="flex items-center justify-between border-b border-hairline px-5 py-3.5 font-mono text-[11px]">
-              <span className="text-ink">LIVE REQUEST STREAM</span>
-              <span className="text-ink-subtle tabular-nums">:4319/ws</span>
+            <div className="flex items-center justify-between border-b border-hairline px-5 py-3 text-xs">
+              <span className="font-medium text-ink">Incoming requests</span>
+              <span className="font-mono text-[11px] text-ink-subtle tabular-nums">:4319/ws</span>
             </div>
 
             <div className="divide-y divide-hairline">
@@ -285,7 +288,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
                         </span>
                       </div>
                       <div className="mt-1 font-mono text-[11px] text-ink-muted">
-                        {isResolved ? `Resolved · ${item.verifiedMetricLabel}` : item.tabLabel}
+                        {isResolved ? `Resolved (${item.verifiedMetricLabel})` : item.tabLabel}
                       </div>
                     </div>
 
@@ -332,6 +335,19 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
 
                 <button
                   type="button"
+                  onClick={() => setStressOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-xs transition-colors active:scale-[0.97] ${
+                    stressOpen
+                      ? 'bg-amber/15 text-amber ring-1 ring-amber/60'
+                      : 'bg-elevated text-ink-muted ring-1 ring-hairline hover:text-ink'
+                  }`}
+                >
+                  <Gauge className="h-3 w-3" strokeWidth={1.5} />
+                  <span>Stress &times;25</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => resetStage()}
                   aria-label="Reset topology"
                   className="rounded-full p-1.5 text-ink-muted transition-colors hover:bg-elevated hover:text-ink active:scale-[0.97]"
@@ -355,10 +371,47 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
               sweepProgress={sweepProgress}
             />
 
+            {/* Stress x25 Interactive Burst Telemetry Strip */}
+            {stressOpen && (() => {
+              const sData = phase === 'verified' ? scenario.stressAfter : scenario.stressBefore;
+              const clean = phase === 'verified';
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline bg-elevated/55 px-5 py-2.5 font-mono text-[11px] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-4">
+                    <span className={clean ? 'text-emerald' : 'text-amber'}>
+                      Stress &times;{sData.concurrency} ({clean ? 'after fix' : 'baseline'})
+                    </span>
+                    <span className="text-ink-muted">
+                      p50 <span className="text-ink">{sData.p50Ms}ms</span>
+                    </span>
+                    <span className="text-ink-muted">
+                      p95 <span className={clean ? 'text-emerald' : 'text-crimson'}>{sData.p95Ms}ms</span>
+                    </span>
+                    <span className="text-ink-muted">
+                      p99 <span className="text-ink">{sData.p99Ms}ms</span>
+                    </span>
+                    <span className="text-ink-muted">
+                      Throughput <span className="text-ink">{sData.rps.toFixed(1)} req/s</span>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={sData.errorCount > 0 ? 'text-crimson' : 'text-emerald'}>
+                      {sData.errorCount} / {sData.concurrency} errors
+                    </span>
+                    {sData.breakingPoint !== undefined && !clean && (
+                      <span className="text-crimson">
+                        Breaking point at {sData.breakingPoint} concurrent
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Captured Origin Stack Frame Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-codebg px-5 py-3 font-mono text-[11px]">
               <span className="text-ink-muted">
-                Frame: <span className="text-ink">{scenario.stackFrame}</span>
+                Frame <span className="text-ink">{scenario.stackFrame}</span>
               </span>
               <span
                 className={
@@ -372,10 +425,10 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
                 }
               >
                 {phase === 'verified'
-                  ? `VERIFIED · ${scenario.mcpCalls.replaySummary}`
+                  ? `Verified: ${scenario.mcpCalls.replaySummary}`
                   : isFaultGlow
                     ? `${scenario.anomalyHeadline} (${scenario.savingsBadge})`
-                    : 'Click any request on the left to trace'}
+                    : 'Select a request on the left to trace'}
               </span>
             </div>
           </div>
@@ -397,21 +450,21 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
                   <div className="flex items-center justify-between text-[11px] text-emerald">
                     <span>
                       {phase === 'verified'
-                        ? 'MCP REPLAY VERIFICATION COMPLETE'
-                        : `EXECUTING MCP LOOP (${mcpStep}/3)`}
+                        ? 'MCP replay verification passed'
+                        : `Executing MCP tools (${mcpStep}/3)`}
                     </span>
                     <span className="text-ink-subtle">{scenario.traceId}</span>
                   </div>
 
                   <div className="rounded-lg bg-stage p-3.5 ring-1 ring-hairline">
-                    <div className="text-ink-subtle">01 · nerve_get_latest_anomalies()</div>
+                    <div className="text-ink-subtle">nerve_get_latest_anomalies()</div>
                     <div className="mt-1 text-ink">{scenario.mcpCalls.anomalySummary}</div>
                   </div>
 
                   {mcpStep >= 2 && (
                     <div className="rounded-lg bg-stage p-3.5 ring-1 ring-hairline">
                       <div className="text-ink-subtle">
-                        02 · nerve_read_span_source({scenario.spanId})
+                        nerve_read_span_source({scenario.spanId})
                       </div>
                       <div className="mt-1 text-ink-muted">
                         Loaded exact source around <span className="text-ink">{scenario.sourceFile}</span>
@@ -422,7 +475,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
                   {mcpStep >= 3 && (
                     <div className="rounded-lg bg-emerald/10 p-3.5 ring-1 ring-emerald/35">
                       <div className="text-emerald">
-                        03 · nerve_replay_and_verify({scenario.traceId})
+                        nerve_replay_and_verify({scenario.traceId})
                       </div>
                       <div className="mt-1 text-ink tabular-nums">
                         {scenario.mcpCalls.replaySummary}
@@ -435,7 +488,7 @@ export function HeroStage({ externalTrigger, onOpenPalette }: HeroStageProps) {
                   <CodeBlock
                     code={scenario.mcpCalls.diffSnippet}
                     lang="diff"
-                    label={`${scenario.sourceFile.split(':')[0]} · Unified Patch`}
+                    label={`${scenario.sourceFile.split(':')[0]} (unified diff)`}
                     badge={phase === 'verified' ? 'Verified' : 'Applying'}
                     compact
                   />

@@ -50,6 +50,8 @@ export function OpticalXRayLens() {
   const { theme } = useTheme();
   const [version, setVersion] = useState<CodeVersion>('before');
   const [shikiHtml, setShikiHtml] = useState<string | null>(null);
+  const [dailyRequests, setDailyRequests] = useState(100_000);
+  const [calcMode, setCalcMode] = useState<'n1' | 'llm'>('n1');
   const [mode, setMode] = useState<LensMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'curtain' : 'lens',
   );
@@ -150,7 +152,7 @@ export function OpticalXRayLens() {
           >
             <div className="hidden items-center gap-3 font-mono text-[11px] sm:flex">
               <span className="rounded bg-emerald/15 px-2 py-0.5 text-emerald ring-1 ring-emerald/45">
-                BATCHED QUERY · 1 ROUND-TRIP
+                Batched query (1 round-trip)
               </span>
               <span className="text-ink tabular-nums">8.4ms (-387ms saved)</span>
             </div>
@@ -162,7 +164,7 @@ export function OpticalXRayLens() {
           >
             <div className="hidden items-center gap-3 font-mono text-[11px] sm:flex">
               <span className="rounded bg-emerald/15 px-2 py-0.5 text-emerald ring-1 ring-emerald/45">
-                PROMISE.ALL CONCURRENT
+                Promise.all concurrent
               </span>
               <span className="text-ink tabular-nums">11.2ms total</span>
             </div>
@@ -173,7 +175,7 @@ export function OpticalXRayLens() {
             style={{ top: `${20 + 15 * 28}px`, height: '28px' }}
           >
             <div className="hidden items-center gap-2 font-mono text-[11px] text-emerald tabular-nums sm:flex">
-              <span>EVENT LOOP NOMINAL · 1.4ms lag</span>
+              <span>Event loop nominal (1.4ms lag)</span>
             </div>
           </div>
         </div>
@@ -183,14 +185,25 @@ export function OpticalXRayLens() {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 pt-5">
         <div
+          className="absolute left-0 right-0 flex items-center justify-end border-l-2 border-amber bg-amber/[0.07] pr-5"
+          style={{ top: `${20 + 6 * 28}px`, height: '28px' }}
+        >
+          <div className="hidden items-center gap-2 font-mono text-[11px] sm:flex">
+            <span className="rounded bg-amber/15 px-2 py-0.5 text-amber ring-1 ring-amber/40">
+              OVERFETCH_PAYLOAD: SELECT * (640 KB)
+            </span>
+          </div>
+        </div>
+
+        <div
           className="absolute left-0 right-0 flex items-center justify-end border-l-2 border-crimson bg-crimson/[0.11] pr-5"
           style={{ top: `${20 + 7 * 28}px`, height: `${3 * 28}px` }}
         >
           <div className="hidden items-center gap-3 font-mono text-[11px] sm:flex">
             <span className="rounded bg-crimson/20 px-2 py-0.5 text-crimson ring-1 ring-crimson/55">
-              N_PLUS_ONE · CRITICAL
+              N_PLUS_ONE (critical)
             </span>
-            <span className="text-ink tabular-nums">×12 executions · 396ms wasted</span>
+            <span className="text-ink tabular-nums">12x executions, 396ms wasted</span>
           </div>
         </div>
 
@@ -200,7 +213,7 @@ export function OpticalXRayLens() {
         >
           <div className="hidden items-center gap-3 font-mono text-[11px] sm:flex">
             <span className="rounded bg-amber/20 px-2 py-0.5 text-amber ring-1 ring-amber/50">
-              WATERFALL · +180ms serial stall
+              WATERFALL (+180ms serial stall)
             </span>
           </div>
         </div>
@@ -218,7 +231,7 @@ export function OpticalXRayLens() {
                 points="0,9 12,9 16,2 20,16 26,2 32,16 38,9 64,9"
               />
             </svg>
-            <span className="text-crimson tabular-nums">EVENT_LOOP_BLOCK · 68ms freeze</span>
+            <span className="text-crimson tabular-nums">EVENT_LOOP_BLOCK (68ms freeze)</span>
           </div>
         </div>
       </div>
@@ -254,7 +267,7 @@ export function OpticalXRayLens() {
         </p>
       </div>
 
-      <div className="mt-10 specular-rim overflow-hidden rounded-2xl bg-stage">
+      <div className="mt-10 overflow-hidden rounded-xl border border-hairline-strong bg-stage">
         {/* Top Toolbar with Before / After + Mode Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-5 py-3.5 sm:px-6">
           {/* Before / After Patch Toggle */}
@@ -460,7 +473,7 @@ export function OpticalXRayLens() {
                 />
 
                 <div className="absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/95 px-2.5 py-0.5 font-mono text-[10px] text-ink ring-1 ring-hairline-strong tabular-nums">
-                  {version === 'after' ? 'PATCHED' : 'X-RAY'} · ({coords.x}, {coords.y})
+                  {version === 'after' ? 'Patched' : 'X-Ray'} ({coords.x}, {coords.y})
                 </div>
               </div>
             )}
@@ -488,18 +501,99 @@ export function OpticalXRayLens() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-void/60 px-5 py-3 font-mono text-[11px] text-ink-muted">
           {version === 'after' ? (
             <span className="text-emerald">
-              PATCHED: 1 batched SQL round-trip · Concurrent Promise.all · 1.4ms loop lag (0 anomalies)
+              Patched: 1 batched SQL query, concurrent Promise.all, 1.4ms loop lag
             </span>
           ) : (
             <span>
-              <span className="text-crimson">L8–10</span> N+1 Storm (12x) ·{' '}
-              <span className="text-amber">L11–12</span> Waterfall (+180ms) ·{' '}
-              <span className="text-crimson">L14</span> Loop Stall (68ms)
+              <span className="text-amber">L7</span> Overfetch SELECT *{' '}
+              <span className="text-crimson ml-2">L8-10</span> N+1 Storm (12x){' '}
+              <span className="text-amber ml-2">L11-12</span> Waterfall (+180ms){' '}
+              <span className="text-crimson ml-2">L14</span> Loop Stall (68ms)
             </span>
           )}
-          <span className="text-ink-subtle">src/routes/orders.ts · AST aligned</span>
+          <span className="text-ink-subtle">src/routes/orders.ts</span>
         </div>
       </div>
+
+      {/* Production Cost Calculator (clean hairline strip, zero card clutter) */}
+      {(() => {
+        const monthlyReqs = dailyRequests * 30;
+        const wastedHours =
+          calcMode === 'n1'
+            ? Math.round((monthlyReqs * 0.396) / 3600)
+            : Math.round((monthlyReqs * 2.43) / 3600);
+        const extraQueriesM = Math.round((monthlyReqs * 11) / 1_000_000);
+        const monthlyLlmWasteUsd = Math.round(monthlyReqs * 0.124);
+        return (
+          <div className="mt-8 flex flex-col gap-5 border-y border-hairline py-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-2 lg:max-w-md">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm font-medium text-ink">
+                  Monthly cost of one unpatched route
+                </span>
+                <div className="inline-flex rounded-full bg-elevated p-0.5 font-mono text-[11px] ring-1 ring-hairline">
+                  <button
+                    type="button"
+                    onClick={() => setCalcMode('n1')}
+                    className={`rounded-full px-2.5 py-0.5 transition-colors ${
+                      calcMode === 'n1' ? 'bg-stage text-ink ring-1 ring-hairline-strong' : 'text-ink-muted'
+                    }`}
+                  >
+                    N+1 SQL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalcMode('llm')}
+                    className={`rounded-full px-2.5 py-0.5 transition-colors ${
+                      calcMode === 'llm' ? 'bg-stage text-ink ring-1 ring-hairline-strong' : 'text-ink-muted'
+                    }`}
+                  >
+                    LLM Storm
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 font-mono text-xs text-ink-muted tabular-nums">
+                <input
+                  type="range"
+                  min={10000}
+                  max={1000000}
+                  step={10000}
+                  value={dailyRequests}
+                  onChange={(e) => setDailyRequests(Number(e.target.value))}
+                  aria-label="Daily requests volume"
+                  className="w-48 accent-[#D91E36]"
+                />
+                <span>{(dailyRequests / 1000).toFixed(0)}k req / day</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6 font-mono sm:grid-cols-3 sm:gap-10 tabular-nums">
+              <div>
+                <div className="text-[11px] text-ink-subtle">Monthly volume</div>
+                <div className="mt-0.5 text-lg font-semibold text-ink">
+                  {(monthlyReqs / 1_000_000).toFixed(2)}M req
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-ink-subtle">Wasted wait time</div>
+                <div className="mt-0.5 text-lg font-semibold text-amber">
+                  {wastedHours.toLocaleString()} hrs / mo
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] text-ink-subtle">
+                  {calcMode === 'n1' ? 'Extra DB round-trips' : 'Excess API spend'}
+                </div>
+                <div className="mt-0.5 text-lg font-semibold text-crimson">
+                  {calcMode === 'n1'
+                    ? `+${extraQueriesM.toLocaleString()}M queries`
+                    : `$${monthlyLlmWasteUsd.toLocaleString()} / mo`}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

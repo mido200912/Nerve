@@ -171,17 +171,17 @@ npx nerve-xray proxy --target http://127.0.0.1:${targetPort} --listen ${proxyPor
           </h2>
         </div>
         <p className="text-base leading-relaxed text-ink-muted lg:col-span-5">
-          Pick your runtime, port, and coding agent to generate exact startup, CI gate, and MCP commands synced to v2.1.0.
+          Pick your runtime, port, and coding agent to generate exact startup, CI gate, and MCP commands for v2.2.0.
         </p>
       </div>
 
       {/* Controls Bar */}
-      <div className="mt-10 specular-rim rounded-2xl bg-stage p-5 sm:p-6">
+      <div className="mt-10 rounded-xl border border-hairline-strong bg-stage p-5 sm:p-6">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Stack Pills */}
           <div className="lg:col-span-8">
-            <div className="mb-2.5 font-mono text-[11px] uppercase tracking-wider text-ink-subtle">
-              1. Backend Runtime ({activeStack.mode})
+            <div className="mb-2.5 font-mono text-[11px] text-ink-subtle">
+              Backend runtime ({activeStack.mode})
             </div>
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Target backend stack">
               {STACKS.map((stack) => {
@@ -211,9 +211,9 @@ npx nerve-xray proxy --target http://127.0.0.1:${targetPort} --listen ${proxyPor
             <div>
               <label
                 htmlFor="nerve-port-input"
-                className="mb-2 block font-mono text-[11px] uppercase tracking-wider text-ink-subtle"
+                className="mb-2 block font-mono text-[11px] text-ink-subtle"
               >
-                Nerve Port
+                Nerve port
               </label>
               <input
                 id="nerve-port-input"
@@ -230,9 +230,9 @@ npx nerve-xray proxy --target http://127.0.0.1:${targetPort} --listen ${proxyPor
               <div>
                 <label
                   htmlFor="target-port-input"
-                  className="mb-2 block font-mono text-[11px] uppercase tracking-wider text-ink-subtle"
+                  className="mb-2 block font-mono text-[11px] text-ink-subtle"
                 >
-                  App Port
+                  App port
                 </label>
                 <input
                   id="target-port-input"

@@ -215,9 +215,9 @@ export function HeroFiberCanvas({ scenario, phase, sweepProgress }: HeroFiberCan
             ctx.clip();
           }
 
-          if (sc.id === 'n_plus_one') {
-            const arcs = 12;
-            const spread = Math.min(height * 0.66, 196);
+          if (sc.id === 'n_plus_one' || sc.id === 'llm_storm') {
+            const arcs = sc.id === 'llm_storm' ? 5 : 12;
+            const spread = Math.min(height * 0.66, sc.id === 'llm_storm' ? 168 : 196);
             for (let i = 0; i < arcs; i += 1) {
               const norm = i / (arcs - 1) - 0.5;
               const ctrlY = cy + norm * spread * 1.42;
@@ -225,17 +225,18 @@ export function HeroFiberCanvas({ scenario, phase, sweepProgress }: HeroFiberCan
               const color = ph === 'idle' ? neutralTrunk : faultHex;
 
               ctx.strokeStyle = color;
-              ctx.lineWidth = ph === 'idle' ? 1 : 1.35;
-              ctx.globalAlpha = ph === 'idle' ? 0.25 : 0.66;
+              ctx.lineWidth = ph === 'idle' ? 1 : sc.id === 'llm_storm' ? 1.85 : 1.35;
+              ctx.globalAlpha = ph === 'idle' ? 0.25 : 0.72;
               ctx.beginPath();
               ctx.moveTo(x2, cy);
               ctx.bezierCurveTo(x2 + (x3 - x2) * 0.34, ctrlY, x2 + (x3 - x2) * 0.68, ctrlY, x3, endY);
               ctx.stroke();
 
               if ((isFaultLike || ph === 'fixing') && !prefersReduced) {
-                const cycle = (tSec * 0.72 + (1 - i / arcs) * 0.85) % 1;
+                const speed = sc.id === 'llm_storm' ? 0.55 : 0.72;
+                const cycle = (tSec * speed + (1 - i / arcs) * 0.85) % 1;
                 const pt = cubicBezierPoint(cycle, x2, cy, x2 + (x3 - x2) * 0.34, ctrlY, x2 + (x3 - x2) * 0.68, ctrlY, x3, endY);
-                drawPacket(pt.x, pt.y, faultHex, isLight, 2.5);
+                drawPacket(pt.x, pt.y, faultHex, isLight, sc.id === 'llm_storm' ? 3.2 : 2.5);
               }
             }
           } else if (sc.id === 'waterfall') {

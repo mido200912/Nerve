@@ -80,6 +80,18 @@ export function CommandPalette({ open, onClose, onFireScenario }: CommandPalette
         },
       },
       {
+        id: 'fire-llm',
+        group: 'Live Lab',
+        label: 'Fire LLM Token Storm (POST /api/chat)',
+        hint: '2840ms -> 410ms',
+        keywords: 'llm openai anthropic gemini tokens cost storm chat',
+        icon: 'play',
+        run: () => {
+          onFireScenario('llm_storm');
+          jump('#hero');
+        },
+      },
+      {
         id: 'fire-cpu',
         group: 'Live Lab',
         label: 'Fire CPU Event-Loop Block (POST /api/reports/export)',
@@ -179,11 +191,29 @@ export function CommandPalette({ open, onClose, onFireScenario }: CommandPalette
         run: () => jump('#xray-lens'),
       },
       {
+        id: 'nav-terminal',
+        group: 'Navigate',
+        label: 'Jump to CLI Workbench (top, db-proxy, compare)',
+        hint: 'Terminal',
+        keywords: 'cli tui top db-proxy postgres redis compare git',
+        icon: 'nav',
+        run: () => jump('#terminal'),
+      },
+      {
+        id: 'nav-sql-ide',
+        group: 'Navigate',
+        label: 'Jump to SQL EXPLAIN & IDE CodeLens Preview',
+        hint: 'SQL & IDE',
+        keywords: 'sql explain index vscode codelens cursor',
+        icon: 'nav',
+        run: () => jump('#sql-ide'),
+      },
+      {
         id: 'nav-detectors',
         group: 'Navigate',
-        label: 'Jump to Six Detectors & Oscilloscope',
+        label: 'Jump to Ten Detectors & Oscilloscope',
         hint: 'Detectors',
-        keywords: 'oscilloscope detectors analyzer',
+        keywords: 'oscilloscope detectors analyzer llm overfetch',
         icon: 'nav',
         run: () => jump('#detectors'),
       },
@@ -360,12 +390,12 @@ export function CommandPalette({ open, onClose, onFireScenario }: CommandPalette
         <div className="flex items-center justify-between border-t border-hairline bg-void/60 px-4 py-2.5 font-mono text-[10.5px] text-ink-subtle">
           <span className="flex items-center gap-1.5">
             <Activity className="h-3 w-3 text-crimson" strokeWidth={1.5} />
-            <span>NERVE COMMAND BAR</span>
+            <span>Nerve actions</span>
           </span>
           {toast ? (
             <span className="text-emerald">{toast}</span>
           ) : (
-            <span>↑↓ select · ↵ run · esc close</span>
+            <span>↑↓ select / enter run / esc close</span>
           )}
         </div>
       </div>

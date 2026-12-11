@@ -87,7 +87,12 @@ export function DetectorOscilloscopeCanvas({ detectorId }: DetectorOscilloscopeC
         ctx.lineTo(width, baseY);
         ctx.stroke();
 
-        const isWarn = activeId === 'WATERFALL' || activeId === 'MEMORY_SPIKE';
+        const isWarn =
+          activeId === 'WATERFALL' ||
+          activeId === 'MEMORY_SPIKE' ||
+          activeId === 'OVERFETCH_PAYLOAD' ||
+          activeId === 'DUPLICATE_FETCH' ||
+          activeId === 'EXPENSIVE_LLM';
         const strokeColor = isWarn
           ? isLight
             ? '#D97706'
@@ -109,10 +114,11 @@ export function DetectorOscilloscopeCanvas({ detectorId }: DetectorOscilloscopeC
           const x = u * width;
           let amplitude = 0;
 
-          if (activeId === 'N_PLUS_ONE') {
-            const wavePhase = ((u + t * 0.14) % 1) * 12;
+          if (activeId === 'N_PLUS_ONE' || activeId === 'LLM_STORM') {
+            const freq = activeId === 'LLM_STORM' ? 5 : 12;
+            const wavePhase = ((u + t * 0.14) % 1) * freq;
             const local = wavePhase - Math.floor(wavePhase);
-            amplitude = local < 0.38 ? Math.sin((local / 0.38) * Math.PI) * 0.78 : 0.04;
+            amplitude = local < 0.42 ? Math.sin((local / 0.42) * Math.PI) * 0.8 : 0.05;
           } else if (activeId === 'WATERFALL') {
             const shifted = (u + t * 0.1) % 1;
             if (shifted < 0.22) amplitude = 0.22;
@@ -123,18 +129,22 @@ export function DetectorOscilloscopeCanvas({ detectorId }: DetectorOscilloscopeC
             const pulse = (u + t * 0.12) % 1;
             const blocked = pulse > 0.25 && pulse < 0.72;
             amplitude = blocked ? 0.84 + Math.sin(u * 90 + t * 18) * 0.06 : 0.05;
-          } else if (activeId === 'MEMORY_SPIKE') {
+          } else if (activeId === 'MEMORY_SPIKE' || activeId === 'EXPENSIVE_LLM') {
             const ramp = (u + t * 0.1) % 1;
-            amplitude = ramp < 0.85 ? ramp * 0.92 : (1 - (ramp - 0.85) / 0.15) * 0.78;
-          } else if (activeId === 'SLOW_SPAN') {
+            amplitude = ramp < 0.85 ? ramp * 0.9 : (1 - (ramp - 0.85) / 0.15) * 0.74;
+          } else if (activeId === 'SLOW_SPAN' || activeId === 'OVERFETCH_PAYLOAD') {
             const zone = (u + t * 0.08) % 1;
-            amplitude = zone > 0.14 && zone < 0.82 ? 0.8 : 0.06;
+            amplitude = zone > 0.14 && zone < 0.82 ? 0.78 : 0.06;
+          } else if (activeId === 'DUPLICATE_FETCH') {
+            const p = (u + t * 0.11) % 1;
+            amplitude =
+              Math.exp(-Math.pow((p - 0.25) * 18, 2)) * 0.72 +
+              Math.exp(-Math.pow((p - 0.52) * 18, 2)) * 0.72 +
+              0.04;
           } else {
             const p = (u + t * 0.12) % 1;
-            const echo1 = Math.exp(-Math.pow((p - 0.25) * 16, 2)) * 0.56;
-            const echo2 = Math.exp(-Math.pow((p - 0.5) * 16, 2)) * 0.56;
-            const crash = Math.exp(-Math.pow((p - 0.78) * 28, 2)) * 0.92;
-            amplitude = Math.max(0.04, echo1 + echo2 + crash);
+            const crash = Math.exp(-Math.pow((p - 0.72) * 28, 2)) * 0.92;
+            amplitude = Math.max(0.05, crash);
           }
 
           const y = baseY - amplitude * (height * 0.64);
@@ -179,8 +189,8 @@ export function DetectorOscilloscopeCanvas({ detectorId }: DetectorOscilloscopeC
   return (
     <div ref={containerRef} className="relative h-[200px] w-full overflow-hidden rounded-xl bg-codebg sm:h-[220px]">
       <canvas ref={canvasRef} className="block h-full w-full" />
-      <div className="pointer-events-none absolute left-4 top-3 font-mono text-[10px] uppercase tracking-wider text-ink-subtle">
-        Live Waveform · resolution 10ms
+      <div className="pointer-events-none absolute left-4 top-3 font-mono text-[10px] text-ink-subtle">
+        Waveform · 10ms sampling
       </div>
       <div className="pointer-events-none absolute bottom-3 right-4 font-mono text-[10px] text-emerald">
         nominal baseline
